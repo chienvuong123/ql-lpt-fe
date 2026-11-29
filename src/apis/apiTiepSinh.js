@@ -34,6 +34,7 @@ export const chuyenHocPhiHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuy
 export const chuyenHangHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuyen-hang`, body));
 export const chuyenPhiKhamHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuyen-phi-kham`, body));
 export const boHocHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/bo-hoc`, body));
+export const chietKhauHoSo = (id, body) => unwrap(api.put(`/ho-so/${id}/chiet-khau`, body));
 export const getCauHinhTiepSinh =() => unwrap(api.get("/cau-hinh"));
 export const luuCauHinhTiepSinh = (body) => unwrap(api.put("/cau-hinh", body));
 export const dongBoGoogleSheetTiepSinh = (body) => unwrap(api.post("/dong-bo-google-sheet", body));
@@ -59,11 +60,12 @@ export const getNopKeToanTiepSinh = (params) => unwrap(api.get("/nop-ke-toan", {
 export const nopKeToanTiepSinh = (body) => unwrap(api.post("/nop-ke-toan", body));
 
 // Phòng kế toán: thu phí hồ sơ tiếp sinh đã nộp KT
-export const getKtThongKe = () => unwrap(api.get("/ke-toan/thong-ke"));
+export const getKtThongKe = (params) => unwrap(api.get("/ke-toan/thong-ke", { params }));
 export const getKtDanhSach = (params) => unwrap(api.get("/ke-toan/ho-so", { params }));
 export const getKtSoPhieu = () => unwrap(api.get("/ke-toan/so-phieu"));
 export const getKtChiTiet = (id) => unwrap(api.get(`/ke-toan/ho-so/${id}`));
 export const ktThuPhi = (id, body) => unwrap(api.post(`/ke-toan/ho-so/${id}/thu-phi`, body));
+export const ktChietKhau = (id, body) => unwrap(api.put(`/ke-toan/ho-so/${id}/chiet-khau`, body));
 // Đợt gửi từ tiếp sinh: kế toán duyệt thu theo đợt (duyệt xong -> khoá dữ liệu hồ sơ)
 export const getKtDot = () => unwrap(api.get("/ke-toan/dot"));
 export const getKtChiTietDot = (id) => unwrap(api.get(`/ke-toan/dot/${id}`));

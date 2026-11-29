@@ -277,7 +277,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
 
   const columns = [
     { title: "STT", width: 56, align: "center", render: (_, __, i) => (trang - 1) * page.limit + i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 130 },
+    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
     { title: "Khóa học", width: 110, render: (_, r) => tenKhoa(r) },

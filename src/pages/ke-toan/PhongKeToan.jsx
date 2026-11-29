@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, Empty, Input, InputNumber, Modal, Pagination, Select, Spin, Table, Tooltip, message } from "antd";
+import { Badge, DatePicker, Empty, Input, Modal, Pagination, Popover, Select, Spin, Table, Tooltip, message } from "antd";
 import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaBell, FaFileExcel, FaClock,
-  FaCheck, FaClipboardList, FaPrint, FaCreditCard, FaListUl, FaCircleInfo, FaPhone, FaUserTie,
+  FaClipboardList, FaTags, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
   FaArrowTrendUp, FaArrowTrendDown, FaMoneyBill1, FaBuildingColumns, FaUser, FaMoneyCheckDollar,
   FaHouse, FaCar, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, errMsg } from "../../apis/apiTiepSinh";
+import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, ktChietKhau, errMsg } from "../../apis/apiTiepSinh";
+import { ChietKhauModal, ChietKhauNote } from "../tiep-sinh/ChietKhau";
 import DuyetDotModal from "./DuyetDotModal";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
 import { WEEKDAYS, fmtDate, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
@@ -49,6 +50,17 @@ const TRANG_THAI_THU = {
   thu_thieu: { label: "Thu thiếu", bg: "#FDE4E4", color: C.danger, icon: <FaWallet /> },
   da_thu: { label: "Đã thu", bg: "#DCF5E5", color: C.success, icon: <FaCircleCheck /> },
 };
+// Bộ lọc kỳ cho "Đã thu" / "Tổng thu" (+ tab Đã thu)
+const KY = [
+  { key: "hom_nay", label: "Hôm nay", lui: (d) => d },
+  { key: "7", label: "7 ngày", lui: (d) => d.subtract(6, "day") },
+  { key: "1m", label: "1 tháng", lui: (d) => d.subtract(1, "month").add(1, "day") },
+  { key: "3m", label: "3 tháng", lui: (d) => d.subtract(3, "month").add(1, "day") },
+  { key: "6m", label: "6 tháng", lui: (d) => d.subtract(6, "month").add(1, "day") },
+  { key: "tuy_chon", label: "Tùy chọn" },
+];
+const TEN_KY = { hom_nay: "hôm nay", 7: "7 ngày", "1m": "1 tháng", "3m": "3 tháng", "6m": "6 tháng" };
+
 const HINH_THUC = [
   { key: "tien_mat", label: "Tiền mặt", icon: <FaMoneyBill1 /> },
   { key: "chuyen_khoan", label: "Chuyển khoản", icon: <FaBuildingColumns /> },
@@ -126,8 +138,10 @@ function useHocVien(id) {
   return { ...q, hs: q.data?.data?.id === id ? q.data.data : null };
 }
 
-function ThongTinHocVien({ id }) {
+function ThongTinHocVien({ id, onChanged }) {
+  const qc = useQueryClient();
   const { hs, isFetching } = useHocVien(id);
+  const [moCk, setMoCk] = useState(false);
   if (!id) return <Empty className="py-10" description="Chọn một học viên trong danh sách" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
   if (!hs) return <div className="py-10 text-center"><Spin /></div>;
 
@@ -161,7 +175,18 @@ function ThongTinHocVien({ id }) {
         <KhoaRow icon={<FaIdCard />} label="Hạng đăng ký:">{hs.hang || "—"}</KhoaRow>
         <KhoaRow icon={<IconXe hang={hs.hang} />} label="Khóa học:">{tenKhoa(hs) || "—"}</KhoaRow>
         <KhoaRow icon={<FaCircleDollarToSlot />} label="Đơn giá:" hl>
-          {hs.phai_thu === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(hs.phai_thu)}
+          {/* phai_thu đã trừ chiết khấu -> đơn giá hiển thị trước chiết khấu */}
+          {hs.phai_thu === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(hs.phai_thu + (Number(hs.chiet_khau) || 0))}
+        </KhoaRow>
+        <KhoaRow icon={<FaTags />} label="Chiết khấu:">
+          <span className="flex items-center justify-between gap-2">
+            {hs.chiet_khau > 0 ? <span style={{ color: "#A21CAF" }}>− {fmtTien(hs.chiet_khau)}</span> : <span className="font-normal" style={{ color: C.sub }}>Không</span>}
+            <button type="button" onClick={() => setMoCk(true)}
+              className="shrink-0 rounded-md border px-2 py-0.5 text-[12.5px] font-semibold transition hover:bg-fuchsia-50"
+              style={{ borderColor: "#F0C8F2", color: "#A21CAF" }}>
+              {hs.chiet_khau > 0 ? "Sửa" : "Nhập"}
+            </button>
+          </span>
         </KhoaRow>
         {hs.da_thu > 0 && (
           <KhoaRow icon={<FaCircleCheck />} label="Đã thu:">
@@ -170,28 +195,46 @@ function ThongTinHocVien({ id }) {
           </KhoaRow>
         )}
       </div>
+      <ChietKhauNote hs={hs} className="mt-3" />
+      <ChietKhauModal hs={hs} open={moCk} onClose={() => setMoCk(false)} save={ktChietKhau}
+        onDone={() => { setMoCk(false); qc.invalidateQueries({ queryKey: ["kt-hoc-vien", id] }); onChanged?.(); }} />
+
+      {/* Số tiền cần thu */}
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border px-4 py-3"
+        style={hs.trang_thai_thu === "da_thu"
+          ? { borderColor: "#BBE7CB", background: "#EAF8EF" }
+          : { borderColor: "#FFD3A8", background: "#FFF4E8" }}>
+        <span className="text-[15px] font-bold" style={{ color: C.title }}>Số tiền cần thu</span>
+        {hs.trang_thai_thu === "da_thu" ? (
+          <span className="flex items-center gap-1.5 text-[15px] font-bold" style={{ color: C.success }}><FaCircleCheck /> Đã đóng đủ</span>
+        ) : hs.con_lai === null ? (
+          <span className="text-[15px]" style={{ color: C.sub }}>Chưa có giá</span>
+        ) : (
+          <span className="text-[22px] font-extrabold tabular-nums" style={{ color: "#EC6A00" }}>{fmtTien(hs.con_lai)}</span>
+        )}
+      </div>
     </Spin>
   );
 }
 
-// ─── Thu phí: logic dùng chung cho nút F2–F4 (dưới bảng) và ô nhập tiền F5 (dưới panel) ───
+// ─── Thu phí: logic dùng chung cho nút thao tác trên bảng và phím tắt F2–F4 ───
 function useThuPhi({ id, hinhThuc, onDone, onXemCongNo }) {
   const qc = useQueryClient();
   const { hs } = useHocVien(id);
-  const [soTien, setSoTien] = useState(null);
   const [saving, setSaving] = useState(false);
   const dangHoi = useRef(false);
-  const daDu = hs?.trang_thai_thu === "da_thu";
-  const chuaTrinh = false; // kế toán được tự thu cả hồ sơ tiếp sinh chưa trình
 
-  useEffect(() => {
-    setSoTien(hs ? hs.con_lai ?? null : null);
-  }, [hs?.id, hs?.con_lai]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Lấy chi tiết hồ sơ theo id (dùng cache nếu là học viên đang chọn) — cho nút thao tác trên từng dòng
+  const layHs = async (rid) => {
+    if (rid === hs?.id) return hs;
+    const r = await qc.fetchQuery({ queryKey: ["kt-hoc-vien", rid], queryFn: () => getKtChiTiet(rid), staleTime: 0 });
+    return r?.data?.id === rid ? r.data : null;
+  };
 
-  const thu = (st) => {
+  const thu = (st, h = hs) => {
     if (dangHoi.current || saving) return;
-    if (!hs) return message.warning("Chọn một học viên trong danh sách");
-    if (daDu) return message.info("Học viên đã đóng đủ học phí");
+    if (!h) return message.warning("Chọn một học viên trong danh sách");
+    if (h.trang_thai_thu === "da_thu") return message.info("Học viên đã đóng đủ học phí");
     if (!st || st <= 0) return message.warning("Nhập số tiền thu");
     dangHoi.current = true;
     const tenHt = HINH_THUC.find((h) => h.key === hinhThuc)?.label.toLowerCase();
@@ -199,9 +242,9 @@ function useThuPhi({ id, hinhThuc, onDone, onXemCongNo }) {
       title: "Xác nhận thu phí?",
       content: (
         <div>
-          Thu <b>{fmtTien(st)}</b> ({tenHt}) của <b>{hs.ho_ten}</b> ({hs.ma_ho_so}).
-          {!hs.nop_kt_at && <div className="mt-1 text-slate-600">Tiếp sinh chưa trình hồ sơ này — kế toán tự thu, số phải thu được chốt theo dữ liệu hiện tại.</div>}
-          {hs.con_lai !== null && st < hs.con_lai && <div className="mt-1 text-orange-600">Thu thiếu — còn nợ {fmtTien(hs.con_lai - st)}.</div>}
+          Thu <b>{fmtTien(st)}</b> ({tenHt}) của <b>{h.ho_ten}</b> ({h.ma_ho_so}).
+          {!h.nop_kt_at && <div className="mt-1 text-slate-600">Tiếp sinh chưa trình hồ sơ này — kế toán tự thu, số phải thu được chốt theo dữ liệu hiện tại.</div>}
+          {h.con_lai !== null && st < h.con_lai && <div className="mt-1 text-orange-600">Thu thiếu — còn nợ {fmtTien(h.con_lai - st)}.</div>}
         </div>
       ),
       okText: "Xác nhận",
@@ -209,10 +252,10 @@ function useThuPhi({ id, hinhThuc, onDone, onXemCongNo }) {
       onOk: async () => {
         setSaving(true);
         try {
-          const r = await ktThuPhi(hs.id, { so_tien: st, hinh_thuc: hinhThuc });
+          const r = await ktThuPhi(h.id, { so_tien: st, hinh_thuc: hinhThuc });
           message.success(`Đã thu phí — phiếu ${r.data.phieu.so_phieu}`);
           inHtml(phieuThuHtml(r.data.ho_so, r.data.phieu));
-          qc.invalidateQueries({ queryKey: ["kt-hoc-vien", id] });
+          qc.invalidateQueries({ queryKey: ["kt-hoc-vien", h.id] });
           onDone?.();
         } catch (e) {
           message.error(errMsg(e, "Thu phí thất bại"));
@@ -223,18 +266,27 @@ function useThuPhi({ id, hinhThuc, onDone, onXemCongNo }) {
     });
   };
 
-  const inPhieu = () => {
-    if (!hs) return message.warning("Chọn một học viên trong danh sách");
-    const p = hs.phieu_thu?.[0];
+  const inPhieu = (h = hs) => {
+    if (!h) return message.warning("Chọn một học viên trong danh sách");
+    const p = h.phieu_thu?.[0];
     if (!p) return message.info("Học viên chưa có phiếu thu");
-    inHtml(phieuThuHtml(hs, p));
+    inHtml(phieuThuHtml(h, p));
   };
   const thuNhanh = () => thu(hs?.con_lai);
-  const xacNhan = () => thu(soTien);
+  // Nút trên từng dòng của bảng
+  const chayTheoDong = async (rid, fn) => {
+    try {
+      fn(await layHs(rid));
+    } catch (e) {
+      message.error(errMsg(e, "Không tải được hồ sơ"));
+    }
+  };
+  const inPhieuDong = (rid) => chayTheoDong(rid, (h) => inPhieu(h));
+  const thuNhanhDong = (rid) => chayTheoDong(rid, (h) => thu(h?.con_lai, h));
 
-  // Phím tắt F2–F5 (chặn hành vi mặc định của trình duyệt, F5 = tải lại trang)
+  // Phím tắt F2–F4 (chặn hành vi mặc định của trình duyệt)
   const hanhDong = useRef({});
-  hanhDong.current = { F2: inPhieu, F3: thuNhanh, F4: onXemCongNo, F5: xacNhan };
+  hanhDong.current = { F2: inPhieu, F3: thuNhanh, F4: onXemCongNo };
   useEffect(() => {
     const onKey = (e) => {
       const fn = hanhDong.current[e.key];
@@ -246,7 +298,7 @@ function useThuPhi({ id, hinhThuc, onDone, onXemCongNo }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  return { hs, daDu, chuaTrinh, soTien, setSoTien, saving, inPhieu, thuNhanh, xacNhan };
+  return { hs, saving, inPhieu, thuNhanh, inPhieuDong, thuNhanhDong };
 }
 
 function NutLon({ icon, label, phim, from, to, color, onClick, disabled }) {
@@ -270,57 +322,26 @@ function Dong({ label, hv, tien }) {
   );
 }
 
-function TongQuanThuPhi({ tk, tp, onXemCongNo }) {
-  const { hs, daDu, chuaTrinh, saving, inPhieu, thuNhanh } = tp;
+/** Nút trong cột "Thao tác" của từng dòng: In phiếu thu (F2) · Thu phí nhanh (F3) */
+function ThaoTacDong({ r, tp }) {
+  const coPhieu = (r.da_thu || 0) > 0;
+  const thuDuoc = r.trang_thai_thu !== "da_thu" && !!r.con_lai;
+  const nut = "flex h-8 w-8 items-center justify-center rounded-lg text-[14px] text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35";
+  const chan = (fn) => (e) => { e.stopPropagation(); fn(r.id); };
   return (
-    <>
-      <div className={`${CARD} px-4 py-2.5`} style={cardStyle}>
-        <div className="mb-1 flex items-center gap-2 text-[16px] font-bold" style={{ color: C.title }}>
-          <FaCircleInfo className="text-[19px]" style={{ color: C.primary }} /> Tổng quan thu phí
-        </div>
-        <Dong label="Tổng phải thu:" hv={tk.da_duyet} tien={tk.tq_phai_thu} />
-        <Dong label="Đã thu:" hv={tk.tq_hv_da_thu} tien={tk.tq_da_thu} />
-        <Dong label="Còn phải thu:" hv={tk.tq_hv_con_lai} tien={tk.tq_con_lai} />
-      </div>
-      <div className="flex min-w-0 items-center gap-3">
-        <NutLon icon={<FaPrint />} label="In phiếu thu" phim="F2" from={C.light} to={C.primary} color={C.primary} onClick={inPhieu} disabled={!hs?.phieu_thu?.length} />
-        <NutLon icon={<FaCreditCard />} label="Thu phí nhanh" phim="F3" from="#2fc46c" to={C.success} color={C.success} onClick={thuNhanh} disabled={!hs || daDu || chuaTrinh || !hs.con_lai || saving} />
-        <NutLon icon={<FaListUl />} label="Xem công nợ" phim="F4" from="#FFA54A" to="#FF8B18" color="#FF8B18" onClick={onXemCongNo} />
-      </div>
-    </>
-  );
-}
-
-function NhapSoTien({ tp }) {
-  const { hs, daDu, chuaTrinh, soTien, setSoTien, saving, xacNhan } = tp;
-  return (
-    <div className={`${CARD} px-4 py-3`} style={cardStyle}>
-      <div className="mb-1.5 truncate text-[15px] font-bold" style={{ color: C.title }}>
-        Nhập số tiền thu{hs ? <span className="font-medium" style={{ color: C.text }}> — {hs.ho_ten} ({hs.ma_ho_so})</span> : null}
-      </div>
-      {daDu ? (
-        <div className="flex h-[54px] items-center gap-2 text-[15px] font-semibold" style={{ color: C.success }}>
-          <FaCircleCheck /> Học viên đã đóng đủ học phí
-        </div>
-      ) : (
-        <div className="flex gap-3">
-          <InputNumber size="large" disabled={!hs}
-            className="!h-[54px] min-w-0 flex-1 !rounded-xl [&_.ant-input-number-suffix]:!text-[18px] [&_.ant-input-number-suffix]:!font-bold [&_input]:!h-[52px] [&_input]:!text-right [&_input]:!text-[20px] [&_input]:!font-extrabold"
-            style={{ borderColor: C.border }}
-            min={0} value={soTien} onChange={setSoTien} suffix="đ" controls={false}
-            formatter={(v) => (v ? Number(v).toLocaleString("vi-VN") : "")} parser={(v) => Number(String(v).replace(/[^\d]/g, "")) || null}
-            onPressEnter={xacNhan} />
-          <button type="button" disabled={!hs || chuaTrinh || saving} onClick={xacNhan}
-            className="flex h-[54px] shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-55"
-            style={{ background: "linear-gradient(180deg, #2fc46c, #148a3f)", color: "#fff", boxShadow: `0 6px 16px ${C.success}55` }}>
-            <span className="text-[18px]">{saving ? <Spin size="small" /> : <FaCheck />}</span>
-            <span className="flex flex-col items-center leading-tight">
-              <span className="text-[13.5px] font-bold">Xác nhận thu phí</span>
-              <span className="text-[13px] font-semibold">(F5)</span>
-            </span>
-          </button>
-        </div>
-      )}
+    <div className="flex items-center justify-center gap-1.5">
+      <Tooltip title={coPhieu ? "In phiếu thu (F2)" : "Chưa có phiếu thu"}>
+        <button type="button" aria-label="In phiếu thu" onClick={chan(tp.inPhieuDong)} disabled={!coPhieu} className={nut}
+          style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, color: "#fff", boxShadow: `0 2px 6px ${C.primary}40` }}>
+          <FaPrint />
+        </button>
+      </Tooltip>
+      <Tooltip title={thuDuoc ? `Thu phí nhanh ${fmtTien(r.con_lai)} (F3)` : "Đã đóng đủ / chưa có giá"}>
+        <button type="button" aria-label="Thu phí nhanh" onClick={chan(tp.thuNhanhDong)} disabled={!thuDuoc || tp.saving} className={nut}
+          style={{ background: "linear-gradient(180deg, #2fc46c, #16A34A)", color: "#fff", boxShadow: "0 2px 6px rgba(22,163,74,0.3)" }}>
+          <FaCreditCard />
+        </button>
+      </Tooltip>
     </div>
   );
 }
@@ -360,7 +381,20 @@ export default function PhongKeToan() {
   }, []);
   const hinhThuc = "tien_mat"; // panel mới không còn chọn hình thức thu -> mặc định tiền mặt
 
-  const { data: tkRes } = useQuery({ queryKey: ["kt-thong-ke"], queryFn: getKtThongKe, refetchInterval: 15000, staleTime: 0 });
+  const [ky, setKy] = useState("1m"); // mặc định 1 tháng
+  const [kyTuChon, setKyTuChon] = useState(null); // [dayjs, dayjs]
+  const [moLoc, setMoLoc] = useState(false);
+  const khoang = useMemo(() => {
+    if (ky === "tuy_chon") return kyTuChon ? { tu: kyTuChon[0].format("YYYY-MM-DD"), den: kyTuChon[1].format("YYYY-MM-DD") } : null;
+    const homNay = dayjs();
+    return { tu: KY.find((k) => k.key === ky).lui(homNay).format("YYYY-MM-DD"), den: homNay.format("YYYY-MM-DD") };
+  }, [ky, kyTuChon]);
+  const tenKy = ky === "tuy_chon"
+    ? khoang ? `${dayjs(khoang.tu).format("DD/MM")} – ${dayjs(khoang.den).format("DD/MM/YYYY")}` : "chọn khoảng"
+    : TEN_KY[ky];
+  const { data: tkRes } = useQuery({
+    queryKey: ["kt-thong-ke", khoang], queryFn: () => getKtThongKe(khoang || undefined), refetchInterval: 15000, staleTime: 0, placeholderData: keepPreviousData,
+  });
   // Đợt gửi từ tiếp sinh còn học viên chờ kế toán duyệt
   const [dotOpen, setDotOpen] = useState(false);
   const { data: dotRes } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, refetchInterval: 15000, staleTime: 0 });
@@ -368,7 +402,7 @@ export default function PhongKeToan() {
   const hvChoDuyet = dotChoDuyet.reduce((s, d) => s + d.cho_duyet, 0);
   const tk = tkRes?.data || {};
 
-  const params = useMemo(() => ({ tab, search: search || undefined, ...page }), [tab, search, page]);
+  const params = useMemo(() => ({ tab, search: search || undefined, ...(khoang || {}), ...page }), [tab, search, page, khoang]);
   const { data: listRes, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["kt-danh-sach", params],
     queryFn: () => getKtDanhSach(params),
@@ -445,7 +479,7 @@ export default function PhongKeToan() {
 
   const columns = [
     { title: "STT", width: 52, align: "center", render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 130 },
+    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     {
       title: "Họ và tên", dataIndex: "ho_ten", width: 160, ellipsis: true,
       render: (v, r) => (
@@ -460,22 +494,22 @@ export default function PhongKeToan() {
     { title: "CCCD", dataIndex: "cccd", width: 140 },
     { title: "Hạng", dataIndex: "hang", width: 62, align: "center" },
     { title: "Khoá học", width: 100, align: "center", render: (_, r) => tenKhoa(r) },
-    { title: "Số tiền phải thu", dataIndex: "phai_thu", width: 130, align: "right", render: (v) => (v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(v)) },
+    {
+      title: "Số tiền phải thu", dataIndex: "phai_thu", width: 140, align: "right",
+      render: (v, r) => (v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : (
+        <span className="inline-flex items-center gap-1.5">
+          {r.chiet_khau > 0 && (
+            <Tooltip title={`Học viên này được giảm trừ lệ phí ${fmtTien(r.chiet_khau)}${r.chiet_khau_phong ? ` (Phòng ${r.chiet_khau_phong})` : ""}`}>
+              <FaTags className="text-[13px]" style={{ color: "#A21CAF" }} />
+            </Tooltip>
+          )}
+          {fmtTien(v)}
+        </span>
+      )),
+    },
     { title: "Thời gian duyệt", dataIndex: "duyet_at", width: 120, align: "center", render: (v) => (v ? dayjs(v).format("HH:mm DD/MM") : "—") },
     { title: "Trạng thái", width: 130, align: "center", render: (_, r) => <TrangThaiTag value={r.trang_thai_thu} /> },
-    {
-      title: "Thao tác", width: 120, align: "center",
-      render: (_, r) => {
-        const xem = r.trang_thai_thu === "da_thu";
-        return (
-          <button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(r.id); }}
-            className="inline-flex h-[28px] items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-semibold text-white transition hover:brightness-110"
-            style={{ background: xem ? "linear-gradient(180deg,#94a3b8,#64748b)" : `linear-gradient(180deg,${C.light},${C.primary})`, color: "#fff", boxShadow: `0 3px 8px ${C.primary}40` }}>
-            <FaMoneyCheckDollar /> {xem ? "Xem" : "Thu phí"}
-          </button>
-        );
-      },
-    },
+    { title: "Thao tác", width: 96, align: "center", fixed: "right", render: (_, r) => <ThaoTacDong r={r} tp={tp} /> },
   ];
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
@@ -485,8 +519,8 @@ export default function PhongKeToan() {
       style={{ background: `linear-gradient(180deg, ${C.bg} 0%, ${C.bg2} 45%, ${C.bg} 100%)` }}>
       {/* Ảnh nền khuôn viên phía sau tiêu đề + sóng đáy trang */}
       <img src={banner} alt="" aria-hidden
-        className="pointer-events-none absolute -top-[18px] left-1/2 hidden h-[130px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
-        style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 30%, #000 85%, transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0%, #000 30%, #000 85%, transparent 100%)" }} />
+        className="pointer-events-none absolute -top-[4px] left-1/2 hidden h-[128px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
+        style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 28%, #000 72%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 52%, transparent 88%)", WebkitMaskComposite: "source-in", maskImage: "linear-gradient(90deg, transparent 0%, #000 28%, #000 72%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 52%, transparent 88%)", maskComposite: "intersect", opacity: 0.8 }} />
       <SongNen />
 
       {/* Tiêu đề */}
@@ -510,7 +544,34 @@ export default function PhongKeToan() {
           </Badge>
         </Tooltip>
         <div className="flex items-center gap-3">
-          <IconCircle className="h-[44px] w-[44px] text-[20px]"><FaRegCalendarDays /></IconCircle>
+          {/* Bấm cuốn lịch: chọn kỳ cho thẻ "Đã thu", "Tổng thu" và tab Đã thu */}
+          <Popover trigger="click" placement="bottomRight" open={moLoc} onOpenChange={setMoLoc}
+            content={(
+              <div className="flex w-[260px] flex-col gap-2">
+                <div className="text-[13px] font-bold" style={{ color: C.title }}>Thời gian thống kê</div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {KY.map((k) => (
+                    <button key={k.key} type="button" onClick={() => { setKy(k.key); if (k.key !== "tuy_chon") setMoLoc(false); }}
+                      className="h-8 rounded-lg border text-[13px] font-semibold transition"
+                      style={ky === k.key ? { background: C.primary, color: "#fff", borderColor: C.primary } : { background: "#fff", color: C.title, borderColor: C.border }}>
+                      {k.label}
+                    </button>
+                  ))}
+                </div>
+                {ky === "tuy_chon" && (
+                  <DatePicker.RangePicker format="DD/MM/YYYY" value={kyTuChon} allowClear={false} placeholder={["Từ ngày", "Đến ngày"]}
+                    onChange={(v) => { setKyTuChon(v); if (v) setMoLoc(false); }} disabledDate={(d) => d.isAfter(dayjs(), "day")} />
+                )}
+              </div>
+            )}>
+            <Tooltip title={`Thời gian thống kê: ${tenKy}`}>
+              <button type="button" aria-label="Chọn thời gian thống kê" className="relative">
+                <IconCircle className="h-[44px] w-[44px] text-[20px] transition hover:brightness-95"><FaRegCalendarDays /></IconCircle>
+                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 text-[10px] font-bold text-white"
+                  style={{ background: C.primary }}>{KY.find((k) => k.key === ky)?.label}</span>
+              </button>
+            </Tooltip>
+          </Popover>
           <div className="leading-tight" style={{ color: C.title }}>
             <div className="text-[14px]">{WEEKDAYS[now.day()]}, {now.format("DD/MM/YYYY")}</div>
             <div className="text-[22px] font-extrabold tabular-nums">{now.format("HH:mm:ss")}</div>
@@ -528,19 +589,22 @@ export default function PhongKeToan() {
       </div>
 
       {/* Thẻ KPI */}
-      <div className="relative grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard icon={<FaUsers />} label="Học viên đã duyệt" value={tk.da_duyet ?? 0} color="#1684F5"
+      <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <StatCard icon={<FaUsers />} label="Học viên đã duyệt" value={tk.da_duyet_ky ?? 0} color="#1684F5"
           bg="linear-gradient(100deg, #DDEBFF 0%, #EEF5FF 65%, #E2EEFF 100%)" tile="linear-gradient(160deg,#4FA3FF,#1684F5 55%,#0A62D6)"
-          delta={<Delta value={tk.da_duyet_hom_nay ?? 0} suffix="" text="hôm nay" />} />
-        <StatCard icon={<FaWallet />} label="Chờ thu phí" value={tk.cho_thu ?? 0} color="#16B85B"
-          bg="linear-gradient(100deg, #DDF6E7 0%, #EFFBF3 65%, #DCF5E6 100%)" tile="linear-gradient(160deg,#4AD683,#16B85B 55%,#0E9446)"
-          delta={<Delta value={tk.cho_thu_hom_nay ?? 0} suffix="" text="hôm nay" />} />
-        <StatCard icon={<FaCircleCheck />} label="Đã thu trong ngày" value={tk.hv_thu_hom_nay ?? 0} color="#FF8B18"
+          delta={<Delta value={tk.pct_da_duyet} text="so với kỳ trước" />} />
+        <StatCard icon={<FaWallet />} label="Chờ thu phí" value={tk.cho_thu_ky ?? 0} color="#FF8B18"
           bg="linear-gradient(100deg, #FFEBD6 0%, #FFF5EA 65%, #FFE9D2 100%)" tile="linear-gradient(160deg,#FFB05A,#FF8B18 55%,#EC6A00)"
-          delta={<Delta value={tk.pct_hv_thu} />} />
-        <StatCard icon={<FaDatabase />} label="Tổng thu hôm nay" value={fmtTien(tk.tien_hom_nay ?? 0)} color="#873FF0"
+          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>Cần thu: <b className="text-[14px]" style={{ color: "#EC6A00" }}>{fmtTien(tk.tien_cho_thu_ky ?? 0)}</b></span>} />
+        <StatCard icon={<FaCircleCheck />} label="Đã thu" value={tk.hv_thu_ky ?? 0} color="#16B85B"
+          bg="linear-gradient(100deg, #DDF6E7 0%, #EFFBF3 65%, #DCF5E6 100%)" tile="linear-gradient(160deg,#4AD683,#16B85B 55%,#0E9446)"
+          delta={<Delta value={tk.pct_hv_thu} text="so với kỳ trước" />} />
+        <StatCard icon={<FaDatabase />} label="Tổng thu" value={fmtTien(tk.tien_ky ?? 0)} color="#873FF0"
           bg="linear-gradient(100deg, #EDE3FF 0%, #F6F0FF 65%, #EAE0FE 100%)" tile="linear-gradient(160deg,#A874FF,#873FF0 55%,#6A22D6)"
-          delta={<Delta value={tk.pct_tien} />} />
+          delta={<Delta value={tk.pct_tien} text="so với kỳ trước" />} />
+        <StatCard icon={<FaMoneyBill1 />} label="Thu hôm nay" value={fmtTien(tk.tien_hom_nay ?? 0)} color="#0D9C9C"
+          bg="linear-gradient(100deg, #D6F4F2 0%, #ECFAF9 65%, #D3F1EF 100%)" tile="linear-gradient(160deg,#3FD1C9,#12AFA8 55%,#0A8A85)"
+          delta={<span className="text-[13px] font-medium" style={{ color: C.text }}>{tk.hv_thu_hom_nay ?? 0} học viên đã đóng</span>} />
       </div>
 
       {/* Cột trái: danh sách + tổng quan/nút · Cột phải: thông tin học viên + nhập tiền */}
@@ -594,7 +658,7 @@ export default function PhongKeToan() {
               columns={columns}
               dataSource={rows}
               loading={isLoading || (isFetching && isPlaceholderData)}
-              scroll={{ x: 1160, y: Math.max(120, caoBang - 44) }}
+              scroll={{ x: 1140, y: Math.max(120, caoBang - 44) }}
               rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 44 }}
               // bấm dòng = chọn học viên; bấm vào tên mới mở chi tiết
               onRow={(r) => ({ onClick: () => setSelectedId(r.id), className: "cursor-pointer" })}
@@ -617,7 +681,7 @@ export default function PhongKeToan() {
               pagination={false}
             />
             </div>
-            {/* Phân trang */}
+            {/* Nút thao tác + phân trang */}
             <div className="mt-3 flex flex-wrap items-center gap-3">
               <span className="text-[15px]" style={{ color: C.text }}>
                 Hiển thị {total ? (page.page - 1) * page.limit + 1 : 0} - {Math.min(page.page * page.limit, total)} trong tổng số {total} hồ sơ
@@ -648,18 +712,10 @@ export default function PhongKeToan() {
             </button>
             {!thuGon && (
               <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-3.5">
-                <ThongTinHocVien id={selectedId} />
+                <ThongTinHocVien id={selectedId} onChanged={refresh} />
               </div>
             )}
           </div>
-        </div>
-      </div>
-
-      {/* Footer 1 hàng: tổng quan · nút F2–F4 · nhập số tiền F5 */}
-      <div className="relative grid items-center gap-4 lg:grid-cols-[minmax(330px,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(330px,380px)_minmax(0,1fr)_360px]">
-        <TongQuanThuPhi tk={tk} tp={tp} onXemCongNo={xemCongNo} />
-        <div className="lg:col-span-2 xl:col-span-1">
-          <NhapSoTien tp={tp} />
         </div>
       </div>
 

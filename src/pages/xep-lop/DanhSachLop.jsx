@@ -22,7 +22,7 @@ function HocVienLop({ id }) {
       components={{ header: { cell: (p) => <th {...p} style={{ ...p.style, background: C.bg2, color: C.title, fontWeight: 700 }} /> } }}
       columns={[
         { title: "STT", width: 50, align: "center", render: (_, __, i) => i + 1 },
-        { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 120 },
+        { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
         { title: "Họ và tên", dataIndex: "ho_ten", width: 180 },
         { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 100, align: "center", render: (v) => fmtDate(v) },
         { title: "CCCD", dataIndex: "cccd", width: 130 },

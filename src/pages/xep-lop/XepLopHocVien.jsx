@@ -214,7 +214,7 @@ export default function XepLopHocVien() {
 
   const columns = [
     { title: "STT", width: 52, align: "center", render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 110 },
+    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 160, ellipsis: true },
     { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 100, align: "center", render: (v) => fmtDate(v) },
     { title: "CCCD/CMND", dataIndex: "cccd", width: 125 },
@@ -235,8 +235,8 @@ export default function XepLopHocVien() {
     <div className="relative -m-4 flex min-h-[calc(100vh-64px)] flex-col gap-3.5 overflow-hidden px-4 pb-5 pt-3 sm:px-5"
       style={{ background: `linear-gradient(180deg, ${C.bg} 0%, ${C.bg2} 45%, ${C.bg} 100%)` }}>
       <img src={banner} alt="" aria-hidden
-        className="pointer-events-none absolute -top-[18px] left-1/2 hidden h-[130px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
-        style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 30%, #000 85%, transparent 100%)", maskImage: "linear-gradient(90deg, transparent 0%, #000 30%, #000 85%, transparent 100%)" }} />
+        className="pointer-events-none absolute -top-[4px] left-1/2 hidden h-[128px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
+        style={{ WebkitMaskImage: "linear-gradient(90deg, transparent 0%, #000 28%, #000 72%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 52%, transparent 88%)", WebkitMaskComposite: "source-in", maskImage: "linear-gradient(90deg, transparent 0%, #000 28%, #000 72%, transparent 100%), linear-gradient(180deg, transparent 0%, #000 18%, #000 52%, transparent 88%)", maskComposite: "intersect", opacity: 0.8 }} />
 
       {/* Tiêu đề */}
       <div className="relative flex min-h-[64px] flex-wrap items-center gap-3">

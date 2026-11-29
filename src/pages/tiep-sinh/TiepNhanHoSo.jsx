@@ -30,6 +30,7 @@ import {
 import { CauHinhModal, DongBoModal, QrKhaiModal } from "./tiepSinhModals";
 import OcrCccdModal from "./OcrCccdModal";
 import { NghiepVuButtons, coNghiepVu } from "./NghiepVuHoSo";
+import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
 import { MAU_DON, mauTheoHang, renderForms, printForms, downloadWord } from "./mauDon";
 
@@ -100,6 +101,7 @@ function PhaiThuBox({ hs, compact = false }) {
     t.hocPhi !== null && t.hocPhi !== undefined ? `Học phí ${fmtTien(t.hocPhi)}` : null,
     t.phiKham ? `Khám SK ${fmtTien(t.phiKham)}` : null,
   ].filter(Boolean).join(" + ") + (t.giamTru ? ` − giảm trừ GPLX ${fmtTien(t.giamTru)}` : "") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "")
+    + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
     + (t.chuaCaiGiamTru ? " (có GPLX nhưng chưa cài mức giảm trừ trong Cấu hình)" : "");
   return (
     <div className={`flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`}>
@@ -107,7 +109,7 @@ function PhaiThuBox({ hs, compact = false }) {
         <div className="flex items-center gap-2 text-sm font-semibold text-orange-700"><FaMoneyBillWave /> Số tiền phải thu</div>
         {(chiTiet || t.nhapTay) && (
           <div className="truncate text-xs text-slate-500">
-            {t.nhapTay ? `Theo cột Tổng thu${t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : ""}` : chiTiet}
+            {t.nhapTay ? `Theo cột Tổng thu${t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : ""}${t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : ""}` : chiTiet}
           </div>
         )}
       </div>
@@ -325,6 +327,7 @@ function StudentCard({ hs }) {
       </div>
       <div className="mt-3">
         <PhaiThuBox hs={hs} />
+        <ChietKhauNote hs={hs} className="mt-2" />
       </div>
     </BluePanel>
   );
@@ -354,7 +357,7 @@ function PhaiThuForm({ form, hs }) {
   const loai_hinh = Form.useWatch("loai_hinh", form);
   const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
   const gplx_hang = Form.useWatch("gplx_hang", form);
-  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen }} />;
+  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau }} />;
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────
@@ -1068,10 +1071,10 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
         />
 
         <StepBar step={step} maxStep={maxStep} onChange={setStep} />
-        {hs?.kt_duyet_at && (
+        {hs?.khai_giang_at && (
           <div className="flex shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-[14px] text-amber-800">
-            <LockOutlined /> Kế toán đã duyệt thu hồ sơ này lúc {dayjs(hs.kt_duyet_at).format("HH:mm DD/MM/YYYY")}
-            {hs.kt_nguoi_duyet ? ` (${hs.kt_nguoi_duyet})` : ""} — dữ liệu đã khoá, chỉ xem / in, không sửa được.
+            <LockOutlined /> Học viên đã vào khoá học (khai giảng lúc {dayjs(hs.khai_giang_at).format("HH:mm DD/MM/YYYY")})
+            — dữ liệu đã khoá, chỉ xem / in, không sửa được.
           </div>
         )}
 

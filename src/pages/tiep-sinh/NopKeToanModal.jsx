@@ -140,7 +140,7 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
 
   const columns = [
     { title: "STT", width: 48, align: "center", render: (_, __, i) => i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 105 },
+    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 160, ellipsis: true },
     { title: "Năm sinh", dataIndex: "ngay_sinh", width: 95, render: (v) => <span className="whitespace-nowrap">{fmtDate(v)}</span> },
     { title: "CCCD", dataIndex: "cccd", width: 115, render: (v) => <span className="whitespace-nowrap">{v}</span> },

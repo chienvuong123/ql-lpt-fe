@@ -4,11 +4,12 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Checkbox, Input, InputNumber, Modal, Radio, Select, Tooltip, message } from "antd";
-import { SwapOutlined, SyncOutlined, HeartOutlined, StopOutlined } from "@ant-design/icons";
+import { SwapOutlined, SyncOutlined, HeartOutlined, StopOutlined, TagsOutlined } from "@ant-design/icons";
 import {
-  getDanhSachHoSo, getCauHinhTiepSinh, chuyenHocPhiHoSo, chuyenHangHoSo, chuyenPhiKhamHoSo, boHocHoSo, errMsg,
+  getDanhSachHoSo, getCauHinhTiepSinh, chuyenHocPhiHoSo, chuyenHangHoSo, chuyenPhiKhamHoSo, boHocHoSo, chietKhauHoSo, errMsg,
 } from "../../apis/apiTiepSinh";
 import { LOAI_HINH_OPTIONS, KHAM_SK_TRUNG_TAM, tinhPhaiThu, fmtTien, fmtDate } from "./tiepSinhShared";
+import { ChietKhauModal } from "./ChietKhau";
 
 const MONEY = {
   formatter: (v) => (v === undefined || v === null || v === "" ? "" : `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")),
@@ -276,7 +277,7 @@ function BoHocModal({ hs, open, onClose, onDone }) {
 }
 
 const NUT = [
-  { key: "hoc_phi", label: "Chuyển toàn bộ học phí", icon: <SwapOutlined />, color: "#1d4ed8", bg: "#eaf1ff", border: "#bcd2fb" },
+  { key: "chiet_khau", label: "Chiết khấu", icon: <TagsOutlined />, color: "#a21caf", bg: "#fdf0fd", border: "#f0c8f2" },
   { key: "hang", label: "Chuyển hạng", icon: <SyncOutlined />, color: "#7c3aed", bg: "#f3edff", border: "#d9c8fb" },
   { key: "kham", label: "Chuyển phí khám sức khỏe", icon: <HeartOutlined />, color: "#15803d", bg: "#e9f8ee", border: "#bfe8cc" },
   { key: "bo_hoc", label: "Bỏ học", icon: <StopOutlined />, color: "#ea580c", bg: "#fff1e6", border: "#fcd2b0" },
@@ -291,9 +292,11 @@ export function NghiepVuButtons({ hs, className = "" }) {
   const boHoc = hs.trang_thai === "bo_hoc";
   const camLy = {
     hoc_phi: daChuyenHocPhi ? "Học phí đã được chuyển trước đó" : hs.khoa_da_vao ? `Đã vào khoá ${hs.khoa_da_vao}` : null,
-    hang: boHoc ? "Học viên đã bỏ học" : null,
-    kham: hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
+    // Đã vào lớp đã khai giảng -> khoá (chỉ còn Bỏ học)
+    hang: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
+    kham: hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
     bo_hoc: boHoc ? "Học viên đã bỏ học" : null,
+    chiet_khau: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
   };
   const done = () => {
     setOpen(null);
@@ -320,6 +323,7 @@ export function NghiepVuButtons({ hs, className = "" }) {
       <ChuyenHangModal {...props("hang")} />
       <ChuyenPhiKhamModal {...props("kham")} />
       <BoHocModal {...props("bo_hoc")} />
+      <ChietKhauModal {...props("chiet_khau")} save={chietKhauHoSo} />
     </>
   );
 }

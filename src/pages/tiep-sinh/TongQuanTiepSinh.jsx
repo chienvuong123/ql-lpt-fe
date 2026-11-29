@@ -28,6 +28,7 @@ import { TiepNhanView } from "./TiepNhanHoSo";
 import OcrCccdModal from "./OcrCccdModal";
 import NopKeToanModal from "./NopKeToanModal";
 import CampusBackdrop from "./CampusBackdrop";
+import { ChietKhauNote } from "./ChietKhau";
 
 const NAVY = "#0f2d6b";
 const TABLE_HEAD = "#16357a";
@@ -59,7 +60,7 @@ function DaXoaModal({ open, ky, onClose }) {
         scroll={{ x: 900 }}
         columns={[
           { title: "Thời gian xoá", dataIndex: "xoa_at", width: 130, render: (v) => fmtDateTime(v) },
-          { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 100 },
+          { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
           { title: "Họ và tên", dataIndex: "ho_ten", width: 160 },
           { title: "CCCD", dataIndex: "cccd", width: 115 },
           { title: "Điện thoại", dataIndex: "dien_thoai", width: 105 },
@@ -475,7 +476,7 @@ export default function TongQuanTiepSinh() {
   const COT = [
     { key: "stt", title: "STT", width: 46, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
     { key: "duyet_at", title: "Thời gian duyệt", width: 128, render: (v) => nowrap(fmtDateTime(v)), xuat: (r) => fmtDateTime(r.duyet_at) },
-    { key: "ma_ho_so", title: "Mã hồ sơ", width: 100 },
+    { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
     { key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true },
     { key: "ngay_sinh", title: "Năm sinh", width: 92, render: (v) => nowrap(fmtDate(v)), xuat: (r) => fmtDate(r.ngay_sinh) },
     { key: "cccd", title: "CCCD", width: 112, render: nowrap },
@@ -797,8 +798,8 @@ export default function TongQuanTiepSinh() {
                     items: [
                       { key: "ct", icon: <FileSearchOutlined />, label: "Chi tiết & lịch sử", onClick: () => setDetailId(sel.id) },
                       { key: "anh", icon: <DownloadOutlined />, label: `Tải ảnh (${sel.ma_ho_so})`, disabled: !sel.anh_chan_dung, onClick: () => taiAnhHoSo(sel) },
-                      ...(sel.trang_thai === "can_bo_sung" && !sel.kt_duyet_at ? [{ key: "mo", icon: <SyncOutlined />, label: "Đã bổ sung → chờ duyệt", onClick: () => act(() => moLaiHoSo(sel.id), "Đã chuyển về chờ duyệt") }] : []),
-                      ...(sel.trang_thai !== "da_in" && !sel.kt_duyet_at ? [{ type: "divider" }, { key: "xoa", danger: true, icon: <DeleteOutlined />, label: "Xoá hồ sơ", onClick: () => xoa(sel) }] : []),
+                      ...(sel.trang_thai === "can_bo_sung" && !sel.khai_giang_at ? [{ key: "mo", icon: <SyncOutlined />, label: "Đã bổ sung → chờ duyệt", onClick: () => act(() => moLaiHoSo(sel.id), "Đã chuyển về chờ duyệt") }] : []),
+                      ...(sel.trang_thai !== "da_in" && !sel.khai_giang_at && !sel.kt_duyet_at && !sel.nop_kt_at ? [{ type: "divider" }, { key: "xoa", danger: true, icon: <DeleteOutlined />, label: "Xoá hồ sơ", onClick: () => xoa(sel) }] : []),
                     ],
                   }}
                 >
@@ -825,7 +826,7 @@ export default function TongQuanTiepSinh() {
                       <div className="text-[18px] font-bold leading-snug" style={{ color: NAVY }}>{sel.ho_ten}</div>
                       <div className="text-[14px] text-slate-600">{sel.ma_ho_so}</div>
                       <div className="mt-1"><Pill row={sel} /></div>
-                      {sel.kt_duyet_at ? <div className="mt-1 text-xs font-semibold text-amber-700">🔒 Kế toán đã duyệt thu — dữ liệu đã khoá</div> : null}
+                      {sel.khai_giang_at ? <div className="mt-1 text-xs font-semibold text-amber-700">🔒 Đã vào khoá học (khai giảng) — dữ liệu đã khoá</div> : null}
                       {sel.can_bo_sung_sau && sel.ly_do_bo_sung ? <div className="mt-1 text-xs text-orange-600">Cần bổ sung: {sel.ly_do_bo_sung}</div> : null}
                     </div>
                   </div>
@@ -837,6 +838,7 @@ export default function TongQuanTiepSinh() {
                     <InfoLine icon={<FaGraduationCap />} label="Hạng đăng ký" value={sel.loai_hinh || sel.hang} />
                     <InfoLine icon={<FaRegCheckCircle />} label="Khám SK" value={sel.kham_suc_khoe} />
                     <InfoLine icon={<FaRegCheckCircle />} label="Phải thu" value={fmtTien(tinhPhaiThu(sel, cauHinh)?.conLai) || "Chưa có giá"} />
+                    <ChietKhauNote hs={sel} className="my-1" />
                     <InfoLine icon={<FaUserTie />} label="Đầu mối" value={sel.dau_moi} />
                     <InfoLine icon={<FaRegClock />} label="Thời gian khai" value={fmtDateTime(sel.thoi_gian_khai)} />
                     <InfoLine icon={<FaRegClock />} label="Thời gian duyệt" value={fmtDateTime(sel.duyet_at)} />
@@ -844,7 +846,7 @@ export default function TongQuanTiepSinh() {
                   </div>
                   <div className="grid shrink-0 grid-cols-2 gap-2">
                     <Button type="primary" icon={<EyeOutlined />} onClick={() => setDetailId(sel.id)} style={{ background: "#1f6ae0" }}>Xem chi tiết</Button>
-                    <Button icon={<EditOutlined />} onClick={() => openPopup(sel.id)} className="!border-blue-300 !text-blue-600">{sel.kt_duyet_at ? "Xem / In" : "Chỉnh sửa"}</Button>
+                    <Button icon={<EditOutlined />} onClick={() => openPopup(sel.id)} className="!border-blue-300 !text-blue-600">{sel.khai_giang_at ? "Xem / In" : "Chỉnh sửa"}</Button>
                   </div>
                 </div>
               )}
@@ -853,11 +855,11 @@ export default function TongQuanTiepSinh() {
             <Card title="Thao tác nhanh" icon={<FaRegCheckCircle />} iconColor="#1f6ae0" className="shrink-0" bodyClassName="px-4 pb-3">
               <div className="grid grid-cols-5 gap-2">
                 {[
-                  { label: "Duyệt hồ sơ", icon: <FaCheckCircle />, color: "#1f6ae0", bg: "#e8f0ff", disabled: !sel || !!sel.kt_duyet_at || !["cho_duyet", "can_bo_sung"].includes(sel.trang_thai), onClick: () => openPopup(sel.id) },
+                  { label: "Duyệt hồ sơ", icon: <FaCheckCircle />, color: "#1f6ae0", bg: "#e8f0ff", disabled: !sel || !!sel.khai_giang_at || !["cho_duyet", "can_bo_sung"].includes(sel.trang_thai), onClick: () => openPopup(sel.id) },
                   { label: "In hồ sơ", icon: <FaPrint />, color: "#7b4fe0", bg: "#f1ebff", disabled: !sel || !["da_duyet", "da_in"].includes(sel.trang_thai), onClick: () => inHoSo(sel.id) },
                   { label: "Tiếp nhận hồ sơ mới", icon: <FaUserPlus />, color: "#0e7490", bg: "#e0f7fb", onClick: () => openPopup(null) },
                   { label: "Nhập từ ảnh CCCD (OCR)", icon: <FaIdCard />, color: "#ea580c", bg: "#fff1e6", onClick: () => setOcrOpen(true) },
-                  { label: "Yêu cầu bổ sung", icon: <FaFolderPlus />, color: "#22a84f", bg: "#e6f8ec", disabled: !sel || !!sel.kt_duyet_at || ["da_in", "can_bo_sung", "bo_hoc"].includes(sel.trang_thai), onClick: () => setTraId(sel.id) },
+                  { label: "Yêu cầu bổ sung", icon: <FaFolderPlus />, color: "#22a84f", bg: "#e6f8ec", disabled: !sel || !!sel.khai_giang_at || ["da_in", "can_bo_sung", "bo_hoc"].includes(sel.trang_thai), onClick: () => setTraId(sel.id) },
                 ].map((b) => (
                   <Tooltip key={b.label} title={b.label}>
                     <button type="button" aria-label={b.label} disabled={b.disabled || busy} onClick={b.onClick}

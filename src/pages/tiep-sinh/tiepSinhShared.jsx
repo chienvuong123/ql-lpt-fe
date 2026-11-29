@@ -79,12 +79,14 @@ export function tinhPhaiThu(hs, cfg = {}) {
   const nhapTay = soTien(hs.tong_thu);
   // Tiền HV khác chuyển sang (chuyển học phí / phí khám) -> trừ vào số còn phải thu
   const duocChuyen = Number(hs.tien_duoc_chuyen) || 0;
-  const conLai = (tong) => (tong === null ? null : tong - duocChuyen);
-  if (nhapTay !== null) return { tong: nhapTay, hocPhi, phiKham, nhapTay: true, duocChuyen, conLai: conLai(nhapTay) };
+  // Chiết khấu (giảm trừ lệ phí do tiếp sinh / kế toán nhập)
+  const chietKhau = Number(hs.chiet_khau) || 0;
+  const conLai = (tong) => (tong === null ? null : tong - duocChuyen - chietKhau);
+  if (nhapTay !== null) return { tong: nhapTay, hocPhi, phiKham, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
   const thieuGia = hocPhi === null || phiKham === null;
   const tong = thieuGia ? null : hocPhi + phiKham;
   return {
-    tong, hocPhi, phiKham, thieuGia, duocChuyen, conLai: conLai(tong),
+    tong, hocPhi, phiKham, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
     giamTru: giaGoc === null ? 0 : giaGoc - hocPhi,
     chuaCaiGiamTru: !!hs.gplx_hang && !soTien(cfg.giam_tru_gplx),
   };
