@@ -39,11 +39,15 @@ const PHOTO = `<div class="photo">Ảnh màu<br/>3 cm x 4 cm<br/>chụp không q
 
 function donDeNghiHtml(hs, { qr } = {}) {
   return `<section class="docx mau-page">
-    ${qr ? `<div class="qr"><img src="${qr}" alt="QR mã hồ sơ"/><div>${esc(hs.ma_ho_so)}</div></div>` : ""}
-    <div class="qh"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b class="u">Độc lập - Tự do - Hạnh phúc</b></div>
-    <div class="photos">${PHOTO}</div>
-    <h1>ĐƠN ĐỀ NGHỊ HỌC LÁI XE</h1>
-    <p class="center">Kính gửi: Trung tâm GDNN &amp; SHLX Lập Phương Thành</p>
+    <!-- Không in quốc hiệu, tiêu ngữ: ảnh 3x4 trái · tên đơn + kính gửi giữa · QR mã hồ sơ phải (chỉ mã QR) -->
+    <div class="dau-don">
+      ${PHOTO}
+      <div class="tieu-de">
+        <h1>ĐƠN ĐỀ NGHỊ HỌC LÁI XE</h1>
+        <p class="center"><b><i>Kính gửi</i></b>: Trung tâm GDNN &amp; SHLX Lập Phương Thành</p>
+      </div>
+    </div>
+    ${qr ? `<div class="qr"><img src="${qr}" alt="QR mã hồ sơ"/></div>` : ""}
     <div class="lh">
       <p>Tôi là: ${val((hs.ho_ten || "").toUpperCase())} &nbsp;&nbsp;&nbsp; Ngày, tháng, năm sinh: ${val(d(hs.ngay_sinh))}</p>
       <p>Số Căn cước công dân hoặc Căn cước: ${val(hs.cccd)}</p>
@@ -54,7 +58,7 @@ function donDeNghiHtml(hs, { qr } = {}) {
       <p class="justify">Vi phạm hành chính trong lĩnh vực giao thông đường bộ với hình thức tước quyền sử dụng giấy phép lái xe: &nbsp;<span class="box"></span> có &nbsp;&nbsp;<span class="box"></span> không</p>
       <p class="justify">Tôi xin cam đoan những điều ghi trên là đúng sự thật, nếu sai tôi xin hoàn toàn chịu trách nhiệm.</p>
     </div>
-    <div class="sign"><i>Hải Phòng, ngày ........ tháng ........ năm ..............</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
+    <div class="sign"><i class="nowrap">Hải Phòng, ngày ...... tháng ...... năm 20......</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
   </section>`;
 }
 
@@ -70,19 +74,23 @@ const MAU_CSS = `
   .mau-don .mau-page { position: relative; box-sizing: border-box; background: #fff; width: 210mm; min-height: 297mm; padding: 15mm 18mm 15mm 25mm;
     margin-bottom: 30px; box-shadow: 0 0 10px rgba(0,0,0,.5); font-size: 13.5pt; line-height: 1.3; }
   .mau-page .qh { text-align: center; font-size: 13pt; }
-  /* QR mã hồ sơ góc phải trên */
-  .mau-page .qr { position: absolute; top: 10mm; right: 18mm; width: 23mm; text-align: center; font-size: 9pt; font-weight: bold; line-height: 1.2; }
+  /* Đầu đơn: ảnh 3x4 | tên đơn + kính gửi | QR mã hồ sơ */
+  .mau-page .dau-don { display: flex; align-items: flex-start; gap: 6mm; margin-bottom: 8mm; }
+  .mau-page .dau-don .tieu-de { flex: 1; padding-top: 5mm; }
+  .mau-page .dau-don .tieu-de .center { margin: 15mm 0 0; white-space: nowrap; } /* "Kính gửi" 1 dòng, nằm dưới QR */
+  .mau-page .qr { position: absolute; top: 15mm; right: 18mm; width: 23mm; }
   .mau-page .qr img { display: block; width: 23mm; height: 23mm; }
+  .mau-page .nowrap { white-space: nowrap; }
   .mau-page .u { text-decoration: underline; }
   .mau-page .photos { display: flex; justify-content: space-between; margin: 14px 10px 0; }
-  .mau-page .photo { width: 30mm; height: 40mm; border: 1px solid #000; display: flex; align-items: center; justify-content: center;
+  .mau-page .photo { flex-shrink: 0; width: 30mm; height: 40mm; border: 1px solid #000; display: flex; align-items: center; justify-content: center;
     text-align: center; font-size: 9.5pt; }
-  .mau-page h1 { text-align: center; font-size: 15pt; font-weight: bold; margin: 18px 0 6px; }
+  .mau-page h1 { text-align: center; font-size: 15pt; font-weight: bold; margin: 0 0 10px; }
   .mau-page .center { text-align: center; margin: 0 0 14px; }
   .mau-page .lh p { line-height: 1.75; margin: 0; }
   .mau-page .justify { text-align: justify; }
   .mau-page .box { display: inline-block; width: 14px; height: 12px; border: 1px solid #000; vertical-align: middle; }
-  .mau-page .sign { margin-left: 50%; text-align: center; margin-top: 10px; }
+  .mau-page .sign { margin-left: 45%; text-align: center; margin-top: 10px; }
   .mau-page .sign .space { height: 70px; }
 `;
 

@@ -42,7 +42,7 @@ export const dongBoGoogleSheetTiepSinh = (body) => unwrap(api.post("/dong-bo-goo
 export const ocrAnhCccd = (files) => {
   const fd = new FormData();
   files.forEach((f) => fd.append("files", f));
-  return unwrap(api.post("/ocr-cccd", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 120000 }));
+  return unwrap(api.post("/ocr-cccd", fd, { headers: { "Content-Type": "multipart/form-data" }, timeout: 300000 }));
 };
 
 export const importExcelTiepSinh = (file, tu_ngay) => {

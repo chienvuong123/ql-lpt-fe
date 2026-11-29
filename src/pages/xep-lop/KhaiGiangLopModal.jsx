@@ -2,8 +2,7 @@ import { useEffect, useState } from "react";
 import { AutoComplete, Checkbox, DatePicker, Form, Input, InputNumber, Modal, Select, message } from "antd";
 import dayjs from "dayjs";
 import { kgTaoLop, kgSuaLop, errMsg } from "../../apis/apiTiepSinh";
-import { HANG_OPTIONS } from "../tiep-sinh/tiepSinhShared";
-import { C } from "./xepLopShared";
+import { C, HANG_LOP_OPTIONS as HANG_OPTIONS } from "./xepLopShared";
 
 const TRONG = {
   hang: undefined, khoa: "", ngay_khai_giang: null, co_so: "", suc_chua: 40, si_so_toi_thieu: null, ghi_chu: "",

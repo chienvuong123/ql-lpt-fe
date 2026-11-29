@@ -26,7 +26,7 @@ const TT = {
   da_khai_giang: { label: "Đã khai giảng", bg: C.soft, color: C.sidebar },
 };
 // Màu nhãn hạng
-const MAU_HANG = { A: ["#FFEBD6", "#E8730C"], A1: ["#FFEBD6", "#E8730C"], B1: ["#EDE3FF", "#873FF0"], B2: [C.soft, C.sidebar], C1: ["#F6E3FF", "#A23FD6"], C: ["#F6E3FF", "#A23FD6"] };
+const MAU_HANG = { A: ["#FFEBD6", "#E8730C"], "A.02": ["#FFE4EE", "#D6336C"], A1: ["#FFEBD6", "#E8730C"], B1: ["#EDE3FF", "#873FF0"], B2: [C.soft, C.sidebar], C1: ["#F6E3FF", "#A23FD6"], C: ["#F6E3FF", "#A23FD6"] };
 const mauHang = (h) => MAU_HANG[h] || ["#E2F3F8", "#0E8AA8"];
 
 function HangTag({ hang, big }) {
@@ -69,12 +69,12 @@ function TheLop({ l, chon, onChon, menu }) {
   const tt = TT[l.trang_thai_kg];
   return (
     <div role="button" tabIndex={0} onClick={onChon} onKeyDown={(e) => e.key === "Enter" && onChon()}
-      className="relative flex cursor-pointer flex-col gap-2 rounded-2xl border-2 bg-white p-4 transition hover:-translate-y-0.5"
+      className="relative flex min-w-0 cursor-pointer flex-col gap-2 rounded-2xl border-2 bg-white p-3.5 transition hover:-translate-y-0.5"
       style={{ borderColor: chon ? C.primary : C.border, boxShadow: chon ? `0 8px 20px ${C.primary}33` : SHADOW }}>
       {chon && <FaCircleCheck className="absolute right-3 top-3 text-[22px]" style={{ color: C.primary }} />}
       <div className="flex items-center gap-2.5 pr-7">
         <HangTag hang={l.hang} />
-        <span className="truncate text-[18px] font-extrabold" style={{ color: C.title }}>{tenLop(l)}</span>
+        <span className="truncate text-[16px] font-extrabold" style={{ color: C.title }}>{tenLop(l)}</span>
       </div>
       <div className="flex items-center gap-2 text-[14px]" style={{ color: C.text }}>
         <FaUserGroup style={{ color: C.primary }} /> <b style={{ color: C.title }}>{l.si_so} / {l.suc_chua}</b> học viên
@@ -84,7 +84,7 @@ function TheLop({ l, chon, onChon, menu }) {
           railColor={C.border} size={["100%", 8]} className="!m-0 flex-1" />
         <span className="w-10 text-right text-[13px] font-bold" style={{ color: C.success }}>{l.ty_le}%</span>
       </div>
-      <div className="grid grid-cols-[18px_80px_1fr] items-center gap-x-1.5 gap-y-1 text-[13px]" style={{ color: C.text }}>
+      <div className="grid grid-cols-[16px_74px_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1 text-[13px]" style={{ color: C.text }}>
         <FaRegCalendarDays style={{ color: C.primary }} /><span>Khai giảng:</span><b style={{ color: C.title }}>{fmtDate(l.ngay_khai_giang) || "—"}</b>
         <FaUser style={{ color: C.primary }} /><span>Phụ trách:</span><b className="truncate" style={{ color: C.title }}>{l.nguoi_phu_trach || "—"}</b>
       </div>
@@ -300,7 +300,7 @@ export default function KhaiGiang() {
             {isLoading ? (
               <div className="py-16 text-center"><Spin /></div>
             ) : view === "grid" ? (
-              <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {rows.map((l) => <TheLop key={l.id} l={l} chon={l.id === chonId} onChon={() => (l.id === chonId ? navigate(`/lop-hoc/${l.id}`) : setChonId(l.id))} menu={menuLop(l)} />)}
                 {tab !== "da_khai_giang" && (
                   <button type="button" onClick={() => setModal({ open: true, lop: null })}

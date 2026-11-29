@@ -20,12 +20,12 @@ const cardStyle = { borderColor: C.border, boxShadow: SHADOW };
 function Nut({ icon, title, sub, style, onClick, disabled, className = "" }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled}
-      className={`flex h-[64px] items-center justify-center gap-3 rounded-2xl border px-4 transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${className}`}
+      className={`flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3.5 transition hover:-translate-y-0.5 hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 ${className}`}
       style={{ boxShadow: SHADOW, ...style }}>
-      <span className="text-[26px]">{icon}</span>
+      <span className="text-[19px]">{icon}</span>
       <span className="flex flex-col items-start leading-tight">
-        <span className="text-[16px] font-bold">{title}</span>
-        {sub && <span className="text-[13px] font-medium opacity-90">{sub}</span>}
+        <span className="text-[14px] font-bold">{title}</span>
+        {sub && <span className="text-[11.5px] font-medium opacity-90">{sub}</span>}
       </span>
     </button>
   );
@@ -52,7 +52,23 @@ function SoLieu({ value, label, bg, color }) {
   );
 }
 
+/** Đo chiều cao phần tử (để bảng cuộn bên trong, trang cố định 1 màn hình) */
+function useCao(macDinh) {
+  const ref = useRef(null);
+  const [cao, setCao] = useState(macDinh);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const ro = new ResizeObserver(([e]) => setCao(Math.floor(e.contentRect.height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, cao];
+}
+
 export default function XepLopHocVien() {
+  const [bangRef, caoBang] = useCao(400);
+  const [bangLopRef, caoBangLop] = useCao(300);
   const qc = useQueryClient();
   const now = useNow();
   const [lopId, setLopId] = useState(null);
@@ -222,7 +238,7 @@ export default function XepLopHocVien() {
     { title: "Địa chỉ", dataIndex: "dia_chi", width: 150, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 60, align: "center" },
     { title: "Đầu mối", dataIndex: "dau_moi", width: 110, ellipsis: true },
-    { title: "Ngày nộp hồ sơ", dataIndex: "ngay_nop", width: 100, align: "center", render: (v) => fmtDate(v) },
+    { title: "Ngày nộp hồ sơ", dataIndex: "ngay_nop", width: 130, align: "center", render: (v) => fmtDate(v) },
     {
       title: "Trạng thái", width: 90, align: "center", fixed: "right",
       render: () => <span className="whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-bold" style={{ background: "#DCF5E5", color: C.success }}>Đủ ĐK</span>,
@@ -232,7 +248,7 @@ export default function XepLopHocVien() {
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
 
   return (
-    <div className="relative -m-4 flex min-h-[calc(100vh-64px)] flex-col gap-3.5 overflow-hidden px-4 pb-5 pt-3 sm:px-5"
+    <div className="relative -m-4 flex h-[calc(100vh-64px)] min-h-[640px] flex-col gap-3.5 overflow-hidden px-4 pb-4 pt-3 sm:px-5"
       style={{ background: `linear-gradient(180deg, ${C.bg} 0%, ${C.bg2} 45%, ${C.bg} 100%)` }}>
       <img src={banner} alt="" aria-hidden
         className="pointer-events-none absolute -top-[4px] left-1/2 hidden h-[128px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
@@ -269,9 +285,9 @@ export default function XepLopHocVien() {
         <ThongKe icon={<FaGraduationCap />} color={C.purple} label="Tổng học viên" value={tk.tong} />
       </div>
 
-      <div className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="relative grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         {/* Cột trái: bộ lọc + danh sách đủ điều kiện */}
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex h-10 min-w-[260px] flex-1 overflow-hidden rounded-lg border bg-white focus-within:border-[#0878F9]" style={{ borderColor: C.border }}>
               <Input variant="borderless" allowClear placeholder="Tìm kiếm theo tên, CCCD, SĐT, mã hồ sơ..." value={searchText}
@@ -292,16 +308,17 @@ export default function XepLopHocVien() {
             </button>
           </div>
 
-          <div className={`${CARD} flex min-w-0 flex-col overflow-hidden`} style={cardStyle}>
-            <div className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-white" style={{ background: HEAD }}>
+          <div className={`${CARD} flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} style={cardStyle}>
+            <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2.5 text-white" style={{ background: HEAD }}>
               <span className="flex flex-1 items-center gap-2.5 text-[17px] font-bold"><FaUsers /> Danh sách học viên đủ điều kiện ({total})</span>
               <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold" style={{ color: C.success }}>
                 <FaCircleCheck /> Đã đóng đủ học phí
               </span>
             </div>
-            <div className="p-3">
+            <div className="flex min-h-0 flex-1 flex-col p-3">
+              <div ref={bangRef} className="min-h-0 flex-1">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} pagination={false}
-                loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: 1200 }}
+                loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: 1240, y: Math.max(100, caoBang - 58) }}
                 rowSelection={{
                   selectedRowKeys: checked, columnWidth: 44, fixed: true,
                   onChange: (keys) => {
@@ -317,11 +334,12 @@ export default function XepLopHocVien() {
                 locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có học viên đã đóng đủ học phí (hoặc đã xếp lớp hết)" /> }}
                 components={{
                   header: {
-                    cell: (props) => <th {...props} style={{ ...props.style, background: TABLE_HEAD, color: "#fff", fontWeight: 600, fontSize: 13, padding: "7px 6px", borderColor: TABLE_HEAD, borderInlineEnd: "1px solid rgba(255,255,255,0.18)" }} />,
+                    cell: (props) => <th {...props} style={{ ...props.style, background: TABLE_HEAD, color: "#fff", fontWeight: 600, fontSize: 13, whiteSpace: "nowrap", padding: "7px 6px", borderColor: TABLE_HEAD, borderInlineEnd: "1px solid rgba(255,255,255,0.18)" }} />,
                   },
                 }}
                 className="overflow-hidden rounded-xl [&_.ant-table-tbody>tr.ant-table-row>td]:!py-[8px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[14px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[#263B5E]" />
-              <div className="mt-3 flex flex-wrap items-center gap-3">
+              </div>
+              <div className="mt-3 flex shrink-0 flex-wrap items-center gap-3">
                 <span className="text-[14px]" style={{ color: C.text }}>
                   Hiển thị {total ? (page.page - 1) * page.limit + 1 : 0} - {Math.min(page.page * page.limit, total)} trong tổng số {total} hồ sơ
                 </span>
@@ -340,7 +358,7 @@ export default function XepLopHocVien() {
         </div>
 
         {/* Cột phải: khoá học + học viên trong lớp */}
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           {/* Chọn lớp dự kiến + tạo lớp */}
           <div className="flex items-center gap-2">
             <Select value={lop ? lop.id : undefined} onChange={setLopId} loading={lopLoading} placeholder="Chưa có lớp dự kiến"
@@ -371,7 +389,7 @@ export default function XepLopHocVien() {
               <FaPlus /> Tạo lớp mới
             </button>
           </div>
-          <div className={`${CARD} p-4`} style={cardStyle}>
+          <div className={`${CARD} shrink-0 p-4`} style={cardStyle}>
             {lop ? (
               <>
                 <div className="mb-3 flex items-center gap-2.5">
@@ -408,7 +426,7 @@ export default function XepLopHocVien() {
           </div>
 
           <div className={`${CARD} flex min-h-0 flex-1 flex-col overflow-hidden`} style={cardStyle}>
-            <div className="flex items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}>
+            <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}>
               <FaUsers />
               <span className="flex-1">Danh sách học viên trong lớp ({trongLop.length})</span>
               {lop && trongLop.length > 0 && (
@@ -420,7 +438,8 @@ export default function XepLopHocVien() {
                 </Tooltip>
               )}
             </div>
-            <Table rowKey="id" size="small" pagination={false} dataSource={trongLop} loading={ctLoading} scroll={{ y: 360 }}
+            <div ref={bangLopRef} className="min-h-0 flex-1">
+            <Table rowKey="id" size="small" pagination={false} dataSource={trongLop} loading={ctLoading} scroll={{ y: Math.max(80, caoBangLop - 40) }}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có học viên trong lớp" /> }}
               components={{ header: { cell: (props) => <th {...props} style={{ ...props.style, background: C.bg2, color: C.title, fontWeight: 700, fontSize: 13 }} /> } }}
               className="[&_.ant-table-tbody>tr.ant-table-row>td]:!text-[13px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[#263B5E]"
@@ -440,21 +459,20 @@ export default function XepLopHocVien() {
                   ),
                 },
               ]} />
+            </div>
           </div>
         </div>
       </div>
 
       {/* Thông tin nhanh + thao tác */}
-      <div className="relative flex flex-wrap items-stretch gap-3">
-        <div className={`${CARD} min-w-[300px] px-4 py-3`} style={cardStyle}>
-          <div className="mb-1 flex items-center gap-2 text-[17px] font-bold" style={{ color: C.title }}>
-            <FaCircleInfo style={{ color: C.primary }} /> Thông tin nhanh
-          </div>
-          <div className="grid grid-cols-[auto_auto] gap-x-6 text-[14px]" style={{ color: C.text }}>
-            <span>Tổng số hồ sơ đủ điều kiện:</span><b className="text-[16px]" style={{ color: C.title }}>{tk.tong ?? 0}</b>
-            <span>Đang chọn: <b className="text-[16px]" style={{ color: C.primary }}>{checked.length}</b></span>
-            <span>Chưa xếp lớp: <b className="text-[16px]" style={{ color: C.title }}>{tk.chua_xep ?? 0}</b></span>
-          </div>
+      {/* cùng lưới 2 cột với phần trên: nút Xác nhận nằm đúng dưới danh sách lớp */}
+      <div className="relative grid shrink-0 items-center gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <div className="flex min-w-0 items-center gap-2.5 overflow-x-auto">
+        <div className={`${CARD} flex h-12 shrink-0 items-center gap-4 whitespace-nowrap rounded-xl px-4 text-[13.5px]`} style={{ ...cardStyle, color: C.text }}>
+          <FaCircleInfo className="text-[17px]" style={{ color: C.primary }} />
+          <span>Đủ điều kiện: <b className="text-[15px]" style={{ color: C.title }}>{tk.tong ?? 0}</b></span>
+          <span>Đang chọn: <b className="text-[15px]" style={{ color: C.primary }}>{checked.length}</b></span>
+          <span>Chưa xếp lớp: <b className="text-[15px]" style={{ color: C.title }}>{tk.chua_xep ?? 0}</b></span>
         </div>
         <Nut icon={<FaQrcode />} title="Quét QR" sub="thêm học viên" disabled={!lop} onClick={() => { setMaQuet(null); setQrOpen(true); }}
           style={{ background: C.soft, borderColor: "#b9d5fb", color: C.sidebar }} />
@@ -464,8 +482,9 @@ export default function XepLopHocVien() {
           style={{ background: "#fff", borderColor: C.border, color: C.sidebar }} />
         <Nut icon={<FaRotateLeft />} title="Bỏ chọn tất cả" disabled={!checked.length} onClick={() => setChecked([])}
           style={{ background: "#fff", borderColor: C.border, color: C.sidebar }} />
+      </div>
         <Nut icon={saving ? <Spin size="small" /> : <FaCheck />} title={`Xác nhận đưa vào lớp${checked.length ? ` (${checked.length})` : ""}`}
-          disabled={!lop || !checked.length || saving} onClick={xacNhan} className="flex-1"
+          disabled={!lop || !checked.length || saving} onClick={xacNhan} className="w-full"
           style={{ background: "linear-gradient(180deg, #2fc46c, #148a3f)", borderColor: "#148a3f", color: "#fff" }} />
       </div>
 

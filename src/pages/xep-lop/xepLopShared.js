@@ -29,6 +29,13 @@ export const bodyTuLop = (l, sua = {}) => ({
   cv_xe: l.cv_xe, cv_giao_vien: l.cv_giao_vien, cv_tai_lieu: l.cv_tai_lieu, ...sua,
 });
 
+// Hạng của lớp: hạng A chia xe côn tay (A) và xe tay ga (A.02)
+export const HANG_LOP_OPTIONS = [
+  { value: "A1", label: "A1 - Mô tô đến 125 cm³" },
+  { value: "A", label: "A - Mô tô xe côn tay" },
+  { value: "A.02", label: "A.02 - Mô tô xe tay ga" },
+];
+
 export const tenLop = (l) => (l ? `${l.hang} - ${l.khoa}` : "");
 export const tenLopDayDu = (l) => (l ? `${tenLop(l)}${l.ngay_khai_giang ? ` (${fmtDate(l.ngay_khai_giang)})` : ""}` : "");
 

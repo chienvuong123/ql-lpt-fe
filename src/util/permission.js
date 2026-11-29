@@ -128,6 +128,7 @@ export const PERMISSION_TREE_TEMPLATE = [
     children: [
       { key: "tiep-sinh", name: "Tổng quan tiếp sinh", route: "/tiep-sinh" },
       { key: "tiep-nhan-ho-so", name: "Tiếp nhận hồ sơ", route: "/tiep-nhan-ho-so" },
+      { key: "nhap-anh-cccd", name: "Nhập ảnh CCCD", route: "/nhap-anh-cccd" },
     ],
   },
   {

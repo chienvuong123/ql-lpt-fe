@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AutoComplete, DatePicker, Form, Input, InputNumber, Modal, Select, message } from "antd";
 import dayjs from "dayjs";
 import { xlTaoLop, xlSuaLop, errMsg } from "../../apis/apiTiepSinh";
-import { HANG_OPTIONS } from "../tiep-sinh/tiepSinhShared";
+import { HANG_LOP_OPTIONS as HANG_OPTIONS } from "./xepLopShared";
 
 /** Tạo / sửa lớp dự kiến */
 export default function LopModal({ open, lop, coSoGoiY = [], hangGoiY = [], onClose, onSaved }) {

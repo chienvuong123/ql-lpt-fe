@@ -58,6 +58,7 @@ const KeToan = lazy(() => import("./pages/ke-toan/PhongKeToan"));
 const KetQuaSatHach = lazy(() => import("./pages/sat-hach/KetQuaSatHach"));
 const TongQuanTiepSinh = lazy(() => import("./pages/tiep-sinh/TongQuanTiepSinh"));
 const TiepNhanHoSo = lazy(() => import("./pages/tiep-sinh/TiepNhanHoSo"));
+const NhapAnhCccd = lazy(() => import("./pages/tiep-sinh/NhapAnhCccd"));
 const XepLopHocVien = lazy(() => import("./pages/xep-lop/XepLopHocVien"));
 const DanhSachLop = lazy(() => import("./pages/xep-lop/DanhSachLop"));
 const KhaiGiang = lazy(() => import("./pages/xep-lop/KhaiGiang"));
@@ -424,6 +425,10 @@ function App() {
               <Route
                 path="tiep-nhan-ho-so"
                 element={<GuardedRoute path="/tiep-nhan-ho-so" element={<TiepNhanHoSo />} />}
+              />
+              <Route
+                path="nhap-anh-cccd"
+                element={<GuardedRoute path="/nhap-anh-cccd" element={<NhapAnhCccd />} />}
               />
             </Route>
             <Route path="kiem-tra-hoc-vien" element={<KiemTraPublic />} />
