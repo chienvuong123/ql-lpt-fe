@@ -39,10 +39,12 @@ const PHOTO = `<div class="photo">Ảnh màu<br/>3 cm x 4 cm<br/>chụp không q
 
 function donDeNghiHtml(hs, { qr } = {}) {
   return `<section class="docx mau-page">
-    <!-- Không in quốc hiệu, tiêu ngữ: ảnh 3x4 trái · tên đơn + kính gửi giữa · QR mã hồ sơ phải (chỉ mã QR) -->
-    <div class="dau-don">
+    <!-- Quốc hiệu, tiêu ngữ + đường kẻ ngang; dưới: ảnh 3x4 trái · tên đơn + kính gửi; QR mã hồ sơ góc phải (chỉ mã QR) -->
+    <div class="qh" style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b>Độc lập - Tự do - Hạnh phúc</b>
+      <div class="gach" style="width:40mm;margin:1.5mm auto 0;border-top:1px solid #000"></div></div>
+    <div class="dau-don" style="display:flex;align-items:flex-start;gap:6mm;margin:6mm 0 8mm">
       ${PHOTO}
-      <div class="tieu-de">
+      <div class="tieu-de" style="flex:1;padding-top:5mm">
         <h1>ĐƠN ĐỀ NGHỊ HỌC LÁI XE</h1>
         <p class="center"><b><i>Kính gửi</i></b>: Trung tâm GDNN &amp; SHLX Lập Phương Thành</p>
       </div>
@@ -58,7 +60,7 @@ function donDeNghiHtml(hs, { qr } = {}) {
       <p class="justify">Vi phạm hành chính trong lĩnh vực giao thông đường bộ với hình thức tước quyền sử dụng giấy phép lái xe: &nbsp;<span class="box"></span> có &nbsp;&nbsp;<span class="box"></span> không</p>
       <p class="justify">Tôi xin cam đoan những điều ghi trên là đúng sự thật, nếu sai tôi xin hoàn toàn chịu trách nhiệm.</p>
     </div>
-    <div class="sign"><i class="nowrap">Hải Phòng, ngày ...... tháng ...... năm 20......</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
+    <div class="sign"><i class="nowrap" style="white-space:nowrap">Hải Phòng, ngày ...... tháng ...... năm 20......</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
   </section>`;
 }
 
@@ -75,10 +77,10 @@ const MAU_CSS = `
     margin-bottom: 30px; box-shadow: 0 0 10px rgba(0,0,0,.5); font-size: 13.5pt; line-height: 1.3; }
   .mau-page .qh { text-align: center; font-size: 13pt; }
   /* Đầu đơn: ảnh 3x4 | tên đơn + kính gửi | QR mã hồ sơ */
-  .mau-page .dau-don { display: flex; align-items: flex-start; gap: 6mm; margin-bottom: 8mm; }
+  .mau-page .dau-don { display: flex; align-items: flex-start; gap: 6mm; margin: 6mm 0 8mm; }
   .mau-page .dau-don .tieu-de { flex: 1; padding-top: 5mm; }
-  .mau-page .dau-don .tieu-de .center { margin: 15mm 0 0; white-space: nowrap; } /* "Kính gửi" 1 dòng, nằm dưới QR */
-  .mau-page .qr { position: absolute; top: 15mm; right: 18mm; width: 23mm; }
+  .mau-page .dau-don .tieu-de .center { margin: 6mm 0 0; white-space: nowrap; } /* "Kính gửi" 1 dòng */
+  .mau-page .qr { position: absolute; top: 12mm; right: 18mm; width: 23mm; }
   .mau-page .qr img { display: block; width: 23mm; height: 23mm; }
   .mau-page .nowrap { white-space: nowrap; }
   .mau-page .u { text-decoration: underline; }
@@ -95,11 +97,14 @@ const MAU_CSS = `
 `;
 
 function ganCss(doc) {
-  if (doc.getElementById("mau-don-css")) return;
-  const st = doc.createElement("style");
-  st.id = "mau-don-css";
-  st.textContent = MAU_CSS;
-  doc.head.appendChild(st);
+  // luôn ghi lại nội dung: thẻ style cũ (bản trước khi cập nhật code) không được giữ bố cục cũ
+  let st = doc.getElementById("mau-don-css");
+  if (!st) {
+    st = doc.createElement("style");
+    st.id = "mau-don-css";
+    doc.head.appendChild(st);
+  }
+  if (st.textContent !== MAU_CSS) st.textContent = MAU_CSS;
 }
 
 const RENDER_OPTS = {
