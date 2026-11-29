@@ -100,6 +100,16 @@ export const conPhaiThu = (hs, cfg) => {
 
 // ─── Đầu mối tuyển sinh ─────────────────────────────
 export const DAU_MOI_MAC_DINH = "TT";
+
+/** Icon cảnh báo: số CCCD này đã có hồ sơ khác (vd HV khai form nhiều lần / học thêm hạng) */
+export function TrungCccdIcon({ hs, className = "" }) {
+  if (!hs?.so_trung_cccd) return null;
+  return (
+    <Tooltip title={`Trùng CCCD với ${hs.so_trung_cccd} hồ sơ khác${hs.trung_cccd_ma ? ` (gần nhất: ${hs.trung_cccd_ma})` : ""} — cần kiểm tra`}>
+      <ExclamationCircleFilled className={`cursor-help text-amber-500 ${className}`} />
+    </Tooltip>
+  );
+}
 export const boDau = (s) =>
   String(s || "")
     .normalize("NFD")

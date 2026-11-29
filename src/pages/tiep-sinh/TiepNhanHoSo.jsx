@@ -307,7 +307,10 @@ function StudentCard({ hs }) {
           <InfoRow icon={<FaRegCalendarAlt />} label="Ngày sinh" value={fmtDate(hs.ngay_sinh)}
             extra={canhBaoTuoi(hs.ngay_sinh) && <CanhBao text={canhBaoTuoi(hs.ngay_sinh)} />} />
           <InfoRow icon={<FaRegIdCard />} label="CCCD" value={hs.cccd}
-            extra={hs.cccd && !kiemTraSo(hs.cccd, "cccd").ok && <CanhBao text={kiemTraSo(hs.cccd, "cccd").msg} />} />
+            extra={<>
+              {hs.cccd && !kiemTraSo(hs.cccd, "cccd").ok && <CanhBao text={kiemTraSo(hs.cccd, "cccd").msg} />}
+              {hs.so_trung_cccd > 0 && <CanhBao text={`Trùng CCCD với ${hs.so_trung_cccd} hồ sơ khác${hs.trung_cccd_ma ? ` (gần nhất: ${hs.trung_cccd_ma})` : ""}`} />}
+            </>} />
           <InfoRow icon={<FaPhoneAlt />} label="SĐT" value={hs.dien_thoai}
             extra={hs.dien_thoai && !kiemTraSo(hs.dien_thoai, "sdt").ok && <CanhBao text={kiemTraSo(hs.dien_thoai, "sdt").msg} />} />
           <InfoRow icon={<FaHome />} label="Địa chỉ" value={hs.dia_chi} />

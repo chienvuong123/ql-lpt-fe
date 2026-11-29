@@ -20,7 +20,7 @@ import {
   getThongKeTiepSinh, getDaXoaTiepSinh, getDanhSachHoSo, getChiTietHoSo, getCauHinhTiepSinh, ghiNhanInHoSo, traBoSungHoSo, moLaiHoSo, xoaHoSo, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
-  NGUON_META, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
+  NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
   fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
 } from "./tiepSinhShared";
 import { printForms, mauTheoHang } from "./mauDon";
@@ -479,7 +479,7 @@ export default function TongQuanTiepSinh() {
     { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
     { key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true },
     { key: "ngay_sinh", title: "Năm sinh", width: 92, render: (v) => nowrap(fmtDate(v)), xuat: (r) => fmtDate(r.ngay_sinh) },
-    { key: "cccd", title: "CCCD", width: 112, render: nowrap },
+    { key: "cccd", title: "CCCD", width: 128, render: (v, r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{v}<TrungCccdIcon hs={r} /></span> },
     { key: "dien_thoai", title: "Điện thoại", width: 104, render: nowrap },
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },

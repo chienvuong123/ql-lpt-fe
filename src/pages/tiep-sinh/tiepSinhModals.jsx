@@ -88,6 +88,9 @@ function KetQuaDongBo({ r }) {
         <div className="text-blue-600">Bổ sung: <b>{r.bo_sung}</b></div>
         <div className="text-slate-500">Bỏ qua: <b>{r.bo_qua_trung + r.bo_qua_cu}</b></div>
       </div>
+      {r.trung_cccd > 0 && (
+        <div className="mt-2 text-amber-600">⚠ {r.trung_cccd} hồ sơ mới trùng CCCD với hồ sơ đã có — vẫn nhập, có biểu tượng cảnh báo trong danh sách để kiểm tra</div>
+      )}
       {r.loi?.length > 0 && <div className="mt-2 text-red-500">{r.loi.slice(0, 5).join("; ")}</div>}
     </div>
   );

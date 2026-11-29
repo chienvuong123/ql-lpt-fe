@@ -251,9 +251,9 @@ export default function NhapAnhCccd() {
           try {
             const r = await taoHoSo({
               ...it.d,
-              loai_hinh: chung.loai_hinh,
-              hang: hangTuLoaiHinh(chung.loai_hinh),
-              kham_suc_khoe: chung.kham_suc_khoe,
+              loai_hinh: it.loai_hinh || chung.loai_hinh,
+              hang: hangTuLoaiHinh(it.loai_hinh || chung.loai_hinh),
+              kham_suc_khoe: it.kham_suc_khoe || chung.kham_suc_khoe,
               dau_moi: chung.dau_moi || undefined,
               nguon: "cccd",
               da_doi_chieu_cccd: it.nguon === "qr",
@@ -321,7 +321,16 @@ export default function NhapAnhCccd() {
     { title: "Họ và tên", width: 170, ellipsis: true, render: (_, r) => <b style={{ color: C.title }}>{r.d.ho_ten || <span className="font-normal" style={{ color: C.sub }}>—</span>}</b> },
     { title: "Ngày sinh", width: 100, align: "center", render: (_, r) => fmtNgay(r.d.ngay_sinh) || "—" },
     { title: "Số CCCD", width: 125, render: (_, r) => <span className="tabular-nums">{anCccd(r.d.cccd) || "—"}</span> },
-    { title: "Hạng", width: 60, align: "center", render: () => hangTuLoaiHinh(chung.loai_hinh) },
+    {
+      title: "Hạng", width: 66, align: "center",
+      render: (_, r) => {
+        const lh = r.loai_hinh || chung.loai_hinh;
+        const h = /A\.02/.test(lh) ? "A.02" : hangTuLoaiHinh(lh);
+        return r.loai_hinh || r.kham_suc_khoe
+          ? <Tooltip title={`Riêng HV này: ${lh} · ${r.kham_suc_khoe || chung.kham_suc_khoe}`}><b style={{ color: C.primary }}>{h}*</b></Tooltip>
+          : h;
+      },
+    },
     {
       title: "Trạng thái", width: 140, align: "center",
       render: (_, r) => (
@@ -380,6 +389,62 @@ export default function NhapAnhCccd() {
     </div>
   );
 
+  /** Cột trái: tải ảnh + thông tin áp dụng chung (bước 1 và 2) */
+  const khungTrai = (
+    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+          <div className="overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
+            <div className="flex items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}><FaCloudArrowUp /> Tải ảnh CCCD</div>
+            <div className="p-3">
+              <div role="button" tabIndex={0} onClick={() => inputRef.current?.click()} onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
+                onDragOver={(e) => { e.preventDefault(); setKeoTha(true); }} onDragLeave={() => setKeoTha(false)}
+                onDrop={(e) => { e.preventDefault(); setKeoTha(false); themAnh(e.dataTransfer.files); }}
+                className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-5 text-center transition"
+                style={{ borderColor: keoTha ? C.primary : "#b9d5fb", background: keoTha ? C.soft : C.bg2 }}>
+                <FaImages className="text-[34px]" style={{ color: C.primary }} />
+                <div className="text-[14px] font-semibold" style={{ color: C.title }}>Kéo thả ảnh vào đây<br />hoặc chọn file</div>
+                <div className="text-[12px]" style={{ color: C.sub }}>JPG, PNG · tối đa {TOI_DA} ảnh/lần · mỗi ảnh 1 học viên</div>
+              </div>
+              <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => { themAnh(e.target.files); e.target.value = ""; }} />
+              <button type="button" onClick={() => inputRef.current?.click()}
+                className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[14.5px] font-bold text-white transition hover:brightness-110"
+                style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, color: "#fff", boxShadow: `0 6px 14px ${C.primary}44` }}>
+                <FaImages /> Chọn nhiều ảnh
+              </button>
+              {dem.tong > 0 && (
+                <div className="mt-2.5">
+                  <div className="flex items-center justify-between text-[12.5px]" style={{ color: C.text }}>
+                    <span className="flex items-center gap-1.5"><FaCircleCheck style={{ color: C.success }} /> Đã chọn: {dem.tong} ảnh</span>
+                    <span>Đã đọc {dem.xong}/{dem.tong}</span>
+                  </div>
+                  <Progress percent={Math.round((dem.xong / dem.tong) * 100)} showInfo={false} size={["100%", 6]} strokeColor={C.success} className="!m-0" />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
+            <div className="flex items-center gap-2.5 rounded-t-2xl px-4 py-2.5 text-[15px] font-bold" style={{ background: C.soft, color: C.title }}>
+              <FaGear style={{ color: C.primary }} /> Thông tin áp dụng chung
+            </div>
+            <div className="flex flex-col gap-2.5 p-3 text-[13.5px]">
+              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Loại hình / hạng đăng ký</span>
+                <Select value={chung.loai_hinh} onChange={(v) => setChung((s) => ({ ...s, loai_hinh: v }))} options={LOAI_HINH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+              </label>
+              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Khám sức khoẻ</span>
+                <Select value={chung.kham_suc_khoe} onChange={(v) => setChung((s) => ({ ...s, kham_suc_khoe: v }))} options={KHAM_SK_OPTIONS} />
+              </label>
+              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Đầu mối</span>
+                <AutoComplete value={chung.dau_moi} onChange={(v) => setChung((s) => ({ ...s, dau_moi: v }))} options={dauMoiOptions} allowClear
+                  placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
+              </label>
+              <Checkbox checked={chung.bo_trung} onChange={(e) => setChung((s) => ({ ...s, bo_trung: e.target.checked }))}>
+                Tự động bỏ qua ảnh trùng CCCD
+              </Checkbox>
+            </div>
+          </div>
+    </div>
+  );
+
   const chiTiet = (
     <div className={CARD} style={cardStyle}>
       <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}>
@@ -417,6 +482,14 @@ export default function NhapAnhCccd() {
                     onBlur={(e) => suaTruong("ngay_cap_cccd", docNgay(e.target.value))} />
                 </Dong>
                 <Dong label="Địa chỉ:"><Input.TextArea disabled={khoaSua} autoSize={{ minRows: 2, maxRows: 3 }} value={it.d.dia_chi} onChange={(e) => suaTruong("dia_chi", e.target.value)} /></Dong>
+                <Dong label="Loại hình:">
+                  <Select disabled={khoaSua} allowClear value={it.loai_hinh || undefined} onChange={(v) => capNhat(it.id, { loai_hinh: v || null })}
+                    placeholder={`Theo chung: ${chung.loai_hinh}`} options={LOAI_HINH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+                </Dong>
+                <Dong label="Khám SK:">
+                  <Select disabled={khoaSua} allowClear value={it.kham_suc_khoe || undefined} onChange={(v) => capNhat(it.id, { kham_suc_khoe: v || null })}
+                    placeholder={`Theo chung: ${chung.kham_suc_khoe}`} options={KHAM_SK_OPTIONS} />
+                </Dong>
               </div>
               {["loi", "luu_loi", "can_kiem_tra", "hop_le", "trung"].includes(it.trang_thai) && (
                 <button type="button" onClick={() => docLai([it.id])} className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold hover:underline" style={{ color: C.primary }}>
@@ -484,63 +557,14 @@ export default function NhapAnhCccd() {
       {/* Nội dung theo bước */}
       {buoc === 1 && (
         <div className="relative grid min-h-0 flex-1 gap-3 xl:grid-cols-[380px_minmax(0,1fr)]">
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-          <div className="overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
-            <div className="flex items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}><FaCloudArrowUp /> Tải ảnh CCCD</div>
-            <div className="p-3">
-              <div role="button" tabIndex={0} onClick={() => inputRef.current?.click()} onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setKeoTha(true); }} onDragLeave={() => setKeoTha(false)}
-                onDrop={(e) => { e.preventDefault(); setKeoTha(false); themAnh(e.dataTransfer.files); }}
-                className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed px-3 py-5 text-center transition"
-                style={{ borderColor: keoTha ? C.primary : "#b9d5fb", background: keoTha ? C.soft : C.bg2 }}>
-                <FaImages className="text-[34px]" style={{ color: C.primary }} />
-                <div className="text-[14px] font-semibold" style={{ color: C.title }}>Kéo thả ảnh vào đây<br />hoặc chọn file</div>
-                <div className="text-[12px]" style={{ color: C.sub }}>JPG, PNG · tối đa {TOI_DA} ảnh/lần · mỗi ảnh 1 học viên</div>
-              </div>
-              <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => { themAnh(e.target.files); e.target.value = ""; }} />
-              <button type="button" onClick={() => inputRef.current?.click()}
-                className="mt-3 flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[14.5px] font-bold text-white transition hover:brightness-110"
-                style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, color: "#fff", boxShadow: `0 6px 14px ${C.primary}44` }}>
-                <FaImages /> Chọn nhiều ảnh
-              </button>
-              {dem.tong > 0 && (
-                <div className="mt-2.5">
-                  <div className="flex items-center justify-between text-[12.5px]" style={{ color: C.text }}>
-                    <span className="flex items-center gap-1.5"><FaCircleCheck style={{ color: C.success }} /> Đã chọn: {dem.tong} ảnh</span>
-                    <span>Đã đọc {dem.xong}/{dem.tong}</span>
-                  </div>
-                  <Progress percent={Math.round((dem.xong / dem.tong) * 100)} showInfo={false} size={["100%", 6]} strokeColor={C.success} className="!m-0" />
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
-            <div className="flex items-center gap-2.5 rounded-t-2xl px-4 py-2.5 text-[15px] font-bold" style={{ background: C.soft, color: C.title }}>
-              <FaGear style={{ color: C.primary }} /> Thông tin áp dụng chung
-            </div>
-            <div className="flex flex-col gap-2.5 p-3 text-[13.5px]">
-              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Loại hình / hạng đăng ký</span>
-                <Select value={chung.loai_hinh} onChange={(v) => setChung((s) => ({ ...s, loai_hinh: v }))} options={LOAI_HINH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
-              </label>
-              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Khám sức khoẻ</span>
-                <Select value={chung.kham_suc_khoe} onChange={(v) => setChung((s) => ({ ...s, kham_suc_khoe: v }))} options={KHAM_SK_OPTIONS} />
-              </label>
-              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Đầu mối</span>
-                <AutoComplete value={chung.dau_moi} onChange={(v) => setChung((s) => ({ ...s, dau_moi: v }))} options={dauMoiOptions} allowClear
-                  placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
-              </label>
-              <Checkbox checked={chung.bo_trung} onChange={(e) => setChung((s) => ({ ...s, bo_trung: e.target.checked }))}>
-                Tự động bỏ qua ảnh trùng CCCD
-              </Checkbox>
-            </div>
-          </div>
-          </div>
+          {khungTrai}
           {bang("Ảnh đã tải lên", rows)}
         </div>
       )}
       {buoc === 2 && (
-        <div className="relative grid min-h-0 flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+        // giữ khung tải ảnh + thông tin chung để vừa quét vừa đổi hạng / khám SK
+        <div className="relative grid min-h-0 flex-1 gap-3 xl:grid-cols-[300px_minmax(0,1fr)_340px]">
+          {khungTrai}
           {bang("Danh sách dữ liệu nhận diện", rows)}
           {chiTiet}
         </div>
