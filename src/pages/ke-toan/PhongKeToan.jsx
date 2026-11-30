@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Badge, DatePicker, Empty, Input, Modal, Pagination, Popover, Select, Spin, Table, Tooltip, message } from "antd";
+import { Badge, Checkbox, DatePicker, Empty, Input, Modal, Pagination, Popover, Select, Spin, Table, Tooltip, message } from "antd";
 import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaBell, FaFileExcel, FaClock,
-  FaClipboardList, FaTags, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
+  FaClipboardList, FaTags, FaGear, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
   FaArrowTrendUp, FaArrowTrendDown, FaMoneyBill1, FaBuildingColumns, FaUser, FaMoneyCheckDollar,
   FaHouse, FaCar, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown,
 } from "react-icons/fa6";
@@ -13,7 +13,7 @@ import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, ktChietK
 import { ChietKhauModal, ChietKhauNote } from "../tiep-sinh/ChietKhau";
 import DuyetDotModal from "./DuyetDotModal";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
-import { WEEKDAYS, fmtDate, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
+import { WEEKDAYS, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
 import { tenKhoa, phieuThuHtml, inHtml } from "./phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
 
@@ -38,12 +38,16 @@ const SHADOW = "0 4px 16px rgba(30,100,190,0.12)";
 const CARD = "rounded-[18px] border bg-white";
 const cardStyle = { borderColor: C.border, boxShadow: SHADOW };
 
-// Danh sách = học viên tiếp sinh đã duyệt / cần bổ sung · Đã thu = tiếp sinh trình + KT duyệt thu, hoặc KT tự thu · Công nợ = còn lại
+// DS học viên = học viên tiếp sinh đã duyệt / cần bổ sung · Đã thu = tiếp sinh trình + KT duyệt thu, hoặc KT tự thu · Chưa thu = còn lại
+// (cả 3 mục lọc theo thời gian chọn ở cuốn lịch)
 const TABS = [
-  { key: "danh_sach", label: "Danh sách" },
+  { key: "danh_sach", label: "DS học viên" },
   { key: "da_thu", label: "Đã thu" },
-  { key: "cong_no", label: "Công nợ" },
+  { key: "cong_no", label: "Chưa thu" },
 ];
+// Cột ẩn — nhớ theo trình duyệt (bộ cột giống bảng Tiếp sinh)
+const COT_AN_KEY = "ke-toan-cot-an-v1";
+const COT_AN_MAC_DINH = ["dia_chi"];
 const TRANG_THAI_THU = {
   cho_thu: { label: "Chờ thu phí", bg: "#FFF1DC", color: "#E8730C", icon: <FaClock /> },
   chua_trinh: { label: "Chưa trình KT", bg: "#EEF1F6", color: "#5B6B85", icon: <FaWallet /> },
@@ -379,6 +383,21 @@ export default function PhongKeToan() {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const [cotAn, setCotAn] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(COT_AN_KEY));
+      return Array.isArray(v) ? v : COT_AN_MAC_DINH;
+    } catch {
+      return COT_AN_MAC_DINH;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COT_AN_KEY, JSON.stringify(cotAn));
+    } catch {
+      /* bỏ qua */
+    }
+  }, [cotAn]);
   const hinhThuc = "tien_mat"; // panel mới không còn chọn hình thức thu -> mặc định tiền mặt
 
   const [ky, setKy] = useState("1m"); // mặc định 1 tháng
@@ -432,8 +451,8 @@ export default function PhongKeToan() {
     setSearch(searchText.trim());
     setPage((p) => ({ ...p, page: 1 }));
   };
-  const xemCongNo = () => doiTab("cong_no");
-  const tp = useThuPhi({ id: selectedId, hinhThuc, onDone: refresh, onXemCongNo: xemCongNo });
+  const xemChuaThu = () => doiTab("cong_no");
+  const tp = useThuPhi({ id: selectedId, hinhThuc, onDone: refresh, onXemCongNo: xemChuaThu });
 
   // Xuất Excel: dòng đã tick, không tick thì toàn bộ danh sách của tab hiện tại
   const xuatExcel = async () => {
@@ -457,6 +476,10 @@ export default function PhongKeToan() {
         CCCD: r.cccd || "",
         "Điện thoại": r.dien_thoai || "",
         Hạng: r.hang || "",
+        "Năm sinh": fmtDate(r.ngay_sinh),
+        "Địa chỉ": r.dia_chi || "",
+        "Loại hình": r.loai_hinh || "",
+        "Đầu mối": r.dau_moi || "",
         "Khoá học": tenKhoa(r),
         "Số tiền phải thu": r.phai_thu ?? "",
         "Đã thu": r.da_thu || 0,
@@ -464,6 +487,7 @@ export default function PhongKeToan() {
         "Thời gian duyệt": r.duyet_at ? dayjs(r.duyet_at).format("HH:mm DD/MM/YYYY") : "",
         "Ngày nộp KT": r.nop_kt_at ? dayjs(r.nop_kt_at).format("HH:mm DD/MM/YYYY") : "",
         "Trạng thái": TRANG_THAI_THU[r.trang_thai_thu]?.label || "",
+        "Người duyệt": r.nguoi_duyet || "",
       }));
       const ws = XLSX.utils.json_to_sheet(data);
       ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
@@ -477,11 +501,14 @@ export default function PhongKeToan() {
     }
   };
 
-  const columns = [
-    { title: "STT", width: 52, align: "center", render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
+  // Cùng bộ cột với bảng Tiếp sinh (+ Thao tác); cột không "always" bật/tắt được
+  const nowrap = (v) => <span className="whitespace-nowrap">{v}</span>;
+  const COT = [
+    { key: "stt", title: "STT", width: 52, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
+    { key: "duyet_at", title: "Thời gian duyệt", width: 140, render: (v) => nowrap(fmtDateTime(v) || "—") },
+    { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
     {
-      title: "Họ và tên", dataIndex: "ho_ten", width: 160, ellipsis: true,
+      key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true,
       render: (v, r) => (
         <Tooltip title="Xem chi tiết học viên">
           <button type="button" onClick={(e) => { e.stopPropagation(); setSelectedId(r.id); setChiTietId(r.id); }}
@@ -491,13 +518,17 @@ export default function PhongKeToan() {
         </Tooltip>
       ),
     },
-    { title: "CCCD", dataIndex: "cccd", width: 140 },
-    { title: "Hạng", dataIndex: "hang", width: 62, align: "center" },
-    { title: "Khoá học", width: 100, align: "center", render: (_, r) => tenKhoa(r) },
+    { key: "ngay_sinh", title: "Năm sinh", width: 100, render: (v) => nowrap(fmtDate(v)) },
+    { key: "cccd", title: "CCCD", width: 140, render: (v, r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{v}<TrungCccdIcon hs={r} /></span> },
+    { key: "dien_thoai", title: "Điện thoại", width: 112, render: nowrap },
+    { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
+    { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
+    { key: "dau_moi", title: "Đầu mối", width: 120, ellipsis: { showTitle: true } },
+    { key: "hang", title: "Hạng", width: 62, align: "center" },
     {
-      title: "Số tiền phải thu", dataIndex: "phai_thu", width: 140, align: "right",
+      key: "phai_thu", title: "Phải thu", width: 130, align: "right",
       render: (v, r) => (v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : (
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           {r.chiet_khau > 0 && (
             <Tooltip title={`Học viên này được giảm trừ lệ phí ${fmtTien(r.chiet_khau)}${r.chiet_khau_phong ? ` (Phòng ${r.chiet_khau_phong})` : ""}`}>
               <FaTags className="text-[13px]" style={{ color: "#A21CAF" }} />
@@ -507,10 +538,14 @@ export default function PhongKeToan() {
         </span>
       )),
     },
-    { title: "Thời gian duyệt", dataIndex: "duyet_at", width: 120, align: "center", render: (v) => (v ? dayjs(v).format("HH:mm DD/MM") : "—") },
-    { title: "Trạng thái", width: 130, align: "center", render: (_, r) => <TrangThaiTag value={r.trang_thai_thu} /> },
-    { title: "Thao tác", width: 96, align: "center", fixed: "right", render: (_, r) => <ThaoTacDong r={r} tp={tp} /> },
+    { key: "trang_thai", title: "Trạng thái", width: 130, align: "center", render: (_, r) => <TrangThaiTag value={r.trang_thai_thu} /> },
+    { key: "nguoi_duyet", title: "Người duyệt", width: 130, ellipsis: { showTitle: true } },
   ];
+  const columns = [
+    ...COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => ({ ...c, always: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key })),
+    { key: "thao_tac", title: "Thao tác", width: 96, align: "center", fixed: "right", render: (_, r) => <ThaoTacDong r={r} tp={tp} /> },
+  ];
+  const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -544,7 +579,7 @@ export default function PhongKeToan() {
           </Badge>
         </Tooltip>
         <div className="flex items-center gap-3">
-          {/* Bấm cuốn lịch: chọn kỳ cho thẻ "Đã thu", "Tổng thu" và tab Đã thu */}
+          {/* Bấm cuốn lịch: chọn kỳ cho thẻ KPI (trừ Thu hôm nay) và cả 3 mục danh sách */}
           <Popover trigger="click" placement="bottomRight" open={moLoc} onOpenChange={setMoLoc}
             content={(
               <div className="flex w-[260px] flex-col gap-2">
@@ -642,6 +677,25 @@ export default function PhongKeToan() {
                     <FaMagnifyingGlass />
                   </button>
                 </div>
+                <Popover trigger="click" placement="bottomRight" title="Hiển thị cột"
+                  content={(
+                    <div className="flex w-48 flex-col gap-1">
+                      {COT.filter((c) => !c.always).map((c) => (
+                        <Checkbox key={c.key} checked={!cotAn.includes(c.key)}
+                          onChange={(e) => setCotAn((a) => (e.target.checked ? a.filter((k) => k !== c.key) : [...a, c.key]))}>
+                          {c.title}
+                        </Checkbox>
+                      ))}
+                      <button type="button" className="mt-1 text-left text-[13px] font-semibold disabled:opacity-40" style={{ color: C.primary }}
+                        disabled={!cotAn.length} onClick={() => setCotAn([])}>Hiện tất cả</button>
+                    </div>
+                  )}>
+                  <button type="button"
+                    className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3.5 text-[14px] font-semibold transition hover:border-blue-400"
+                    style={{ borderColor: C.border, color: C.title }}>
+                    <FaGear className="text-[15px]" style={{ color: C.primary }} /> Cột{cotAn.length ? ` (ẩn ${cotAn.length})` : ""}
+                  </button>
+                </Popover>
                 <Tooltip title={checked.length ? `Xuất ${checked.length} dòng đã chọn` : "Xuất toàn bộ danh sách của mục đang xem"}>
                   <button type="button" onClick={xuatExcel}
                     className="flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3.5 text-[14px] font-semibold transition hover:border-green-500"
@@ -658,7 +712,7 @@ export default function PhongKeToan() {
               columns={columns}
               dataSource={rows}
               loading={isLoading || (isFetching && isPlaceholderData)}
-              scroll={{ x: 1140, y: Math.max(120, caoBang - 44) }}
+              scroll={{ x: tableWidth, y: Math.max(120, caoBang - 44) }}
               rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 44 }}
               // bấm dòng = chọn học viên; bấm vào tên mới mở chi tiết
               onRow={(r) => ({ onClick: () => setSelectedId(r.id), className: "cursor-pointer" })}
