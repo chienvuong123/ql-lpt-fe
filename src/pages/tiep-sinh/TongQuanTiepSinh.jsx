@@ -486,7 +486,7 @@ export default function TongQuanTiepSinh() {
     { key: "dien_thoai", title: "Điện thoại", width: 104, render: nowrap },
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
-    { key: "dau_moi", title: "Đầu mối", width: 120, ellipsis: { showTitle: true } },
+    { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 54, align: "center" },
     { key: "phai_thu", title: "Phải thu", width: 108, align: "right", render: (_, r) => nowrap(fmtTien(phaiThu(r))), xuat: phaiThu },
     { key: "trang_thai", title: "Trạng thái", width: 120, render: (_, r) => <Pill row={r} />,
@@ -494,7 +494,7 @@ export default function TongQuanTiepSinh() {
         const ct = chiTietTrangThai(r);
         return `${TRANG_THAI_HIEN_THI[trangThaiHienThi(r)].label}${ct ? ` (${ct})` : ""}`;
       } },
-    { key: "nguoi_duyet", title: "Người duyệt", width: 120, ellipsis: { showTitle: true } },
+    { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
   ];
 
   const the = tk?.the || {};

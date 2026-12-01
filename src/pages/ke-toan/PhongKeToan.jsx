@@ -523,7 +523,7 @@ export default function PhongKeToan() {
     { key: "dien_thoai", title: "Điện thoại", width: 112, render: nowrap },
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
-    { key: "dau_moi", title: "Đầu mối", width: 120, ellipsis: { showTitle: true } },
+    { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 62, align: "center" },
     {
       key: "phai_thu", title: "Phải thu", width: 130, align: "right",
@@ -539,7 +539,7 @@ export default function PhongKeToan() {
       )),
     },
     { key: "trang_thai", title: "Trạng thái", width: 130, align: "center", render: (_, r) => <TrangThaiTag value={r.trang_thai_thu} /> },
-    { key: "nguoi_duyet", title: "Người duyệt", width: 130, ellipsis: { showTitle: true } },
+    { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
   ];
   const columns = [
     ...COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => ({ ...c, always: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key })),

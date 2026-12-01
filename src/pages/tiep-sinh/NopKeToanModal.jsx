@@ -146,7 +146,7 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
     { title: "CCCD", dataIndex: "cccd", width: 115, render: (v) => <span className="whitespace-nowrap">{v}</span> },
     { title: "Điện thoại", dataIndex: "dien_thoai", width: 105, render: (v) => <span className="whitespace-nowrap">{v}</span> },
     { title: "Loại hình", dataIndex: "loai_hinh", width: 160, ellipsis: { showTitle: true } },
-    { title: "Đầu mối", dataIndex: "dau_moi", width: 100, ellipsis: { showTitle: true } },
+    { title: "Đầu mối", dataIndex: "dau_moi", width: 170, ellipsis: { showTitle: true } },
     { title: "Hạng", dataIndex: "hang", width: 56, align: "center" },
     { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v) => (v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
     {
@@ -232,7 +232,7 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
             </div>
             <div className="p-3">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={isFetching} pagination={false}
-                scroll={{ x: 1200, y: "calc(100vh - 560px)" }}
+                scroll={{ x: 1270, y: "calc(100vh - 560px)" }}
                 // cần bổ sung / chưa có giá -> nền cam; chưa duyệt -> nền đỏ nhạt (kể cả khi đang tích chọn)
                 rowClassName={(r) => (r.hop_le ? "" : !r.da_duyet
                   ? "[&>td]:!bg-red-50 hover:[&>td]:!bg-red-100"
