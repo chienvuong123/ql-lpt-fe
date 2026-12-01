@@ -5,7 +5,7 @@ import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaBell, FaFileExcel, FaClock,
   FaClipboardList, FaTags, FaGear, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
   FaArrowTrendUp, FaArrowTrendDown, FaMoneyBill1, FaBuildingColumns, FaUser, FaMoneyCheckDollar,
-  FaHouse, FaCar, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown,
+  FaHouse, FaCar, FaGraduationCap, FaHeartPulse, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
@@ -13,7 +13,7 @@ import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, ktChietK
 import { ChietKhauModal, ChietKhauNote } from "../tiep-sinh/ChietKhau";
 import DuyetDotModal from "./DuyetDotModal";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
-import { WEEKDAYS, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
+import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
 import { tenKhoa, phieuThuHtml, inHtml } from "./phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
 
@@ -49,8 +49,8 @@ const TABS = [
 const COT_AN_KEY = "ke-toan-cot-an-v1";
 const COT_AN_MAC_DINH = ["dia_chi"];
 const TRANG_THAI_THU = {
-  cho_thu: { label: "Chờ thu phí", bg: "#FFF1DC", color: "#E8730C", icon: <FaClock /> },
-  chua_trinh: { label: "Chưa trình KT", bg: "#EEF1F6", color: "#5B6B85", icon: <FaWallet /> },
+  cho_thu: { label: "Chưa thu", bg: "#FFF1DC", color: "#E8730C", icon: <FaWallet /> },
+  chua_trinh: { label: "Chưa thu", bg: "#FFF1DC", color: "#E8730C", icon: <FaWallet /> },
   thu_thieu: { label: "Thu thiếu", bg: "#FDE4E4", color: C.danger, icon: <FaWallet /> },
   da_thu: { label: "Đã thu", bg: "#DCF5E5", color: C.success, icon: <FaCircleCheck /> },
 };
@@ -126,15 +126,36 @@ function IconXe({ hang, ...props }) {
 }
 
 // ─── Thông tin học viên ───
-function KhoaRow({ icon, label, children, hl }) {
+function KhoaRow({ icon, label, children, hl, first }) {
   return (
-    <div className="flex items-center gap-3 border-t px-3.5 py-2.5 text-[14px]" style={{ borderColor: C.border, background: hl ? C.bg : undefined }}>
+    <div className={`flex items-center gap-3 px-3.5 py-2.5 text-[14px] ${first ? "" : "border-t"}`} style={{ borderColor: C.border, background: hl ? C.bg : undefined }}>
       <span className="w-5 shrink-0 text-center text-[16px]" style={{ color: C.sidebar }}>{icon}</span>
       <span className="w-[104px] shrink-0" style={{ color: C.text }}>{label}</span>
       <span className="min-w-0 flex-1 font-bold" style={{ color: C.title }}>{children}</span>
     </div>
   );
 }
+
+// Dòng thông tin HV — giống khung "Thông tin học viên" bên Tiếp sinh
+function HvRow({ icon, label, value, extra }) {
+  return (
+    <div className="flex items-start gap-2.5 py-1.5">
+      <span className="mt-0.5 w-5 shrink-0 text-center text-[15px]" style={{ color: C.sidebar }}>{icon}</span>
+      <span className="w-[104px] shrink-0 font-bold" style={{ color: C.text }}>{label}</span>
+      <span className="min-w-0 flex-1 break-words font-semibold" style={{ color: C.title }}>
+        {value || <span className="font-normal italic text-red-400">Chưa có</span>} {extra}
+      </span>
+    </div>
+  );
+}
+const HvChip = ({ children }) => (
+  <span className="inline-block rounded-full px-2.5 py-0.5 text-[13px] font-semibold" style={{ background: C.bg, color: C.title }}>{children}</span>
+);
+
+/** Người / thời điểm chiết khấu: "Phòng Tiếp sinh · Administrator · 15:34 29/11/2026" */
+const nguonChietKhau = (hs) =>
+  [hs?.chiet_khau_phong && `Phòng ${hs.chiet_khau_phong}`, hs?.chiet_khau_nguoi, hs?.chiet_khau_at && dayjs(hs.chiet_khau_at).format("HH:mm DD/MM/YYYY")]
+    .filter(Boolean).join(" · ");
 
 /** Học viên đang chọn (dùng chung cache giữa panel và khu thu phí) */
 function useHocVien(id) {
@@ -150,35 +171,49 @@ function ThongTinHocVien({ id, onChanged }) {
   if (!hs) return <div className="py-10 text-center"><Spin /></div>;
 
   return (
-    <Spin spinning={isFetching} size="small">
+    <Spin spinning={isFetching} size="small"
+      wrapperClassName="flex min-h-0 flex-1 flex-col [&>.ant-spin-container]:flex [&>.ant-spin-container]:min-h-0 [&>.ant-spin-container]:flex-1 [&>.ant-spin-container]:flex-col">
+      {/* Thông tin HV cuộn; phần học phí + số tiền cần thu ghim dưới */}
+      <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto">
       <div className="rounded-2xl border p-3" style={{ borderColor: C.border, background: `linear-gradient(180deg, #fff, ${C.bg2})` }}>
-        <div className="flex gap-3.5">
+        <div className="flex items-center gap-3.5">
           {hs.anh_chan_dung ? (
-            <img src={hs.anh_chan_dung} alt={hs.ho_ten} className="h-[150px] w-[120px] shrink-0 rounded-xl object-cover" style={{ boxShadow: SHADOW }} />
+            <img src={hs.anh_chan_dung} alt={hs.ho_ten} className="h-[120px] w-[90px] shrink-0 rounded-xl object-cover" style={{ boxShadow: SHADOW }} />
           ) : (
-            <span className="flex h-[150px] w-[120px] shrink-0 items-center justify-center rounded-xl text-5xl" style={{ background: C.bg, color: "#9cc3f5" }}><FaUser /></span>
+            <span className="flex h-[120px] w-[90px] shrink-0 flex-col items-center justify-center gap-1 rounded-xl text-4xl" style={{ background: C.bg, color: "#9cc3f5" }}>
+              <FaUser /><span className="text-[11px]" style={{ color: C.sub }}>Chưa có ảnh</span>
+            </span>
           )}
-          <div className="min-w-0 flex-1 pt-2">
-            <div className="truncate text-[18px] font-bold leading-snug" style={{ color: C.title }}>{hs.ho_ten}</div>
-            <div className="text-[16px] font-semibold" style={{ color: C.title }}>{hs.ma_ho_so}</div>
-            <div className="mt-5 flex flex-col gap-2.5 text-[13px]" style={{ color: C.text }}>
-              <span className="flex items-center gap-2"><FaRegCalendarDays className="shrink-0" style={{ color: C.sidebar }} />Ngày sinh: {fmtDate(hs.ngay_sinh) || "—"}</span>
-              <span className="flex items-center gap-2"><FaPhone className="shrink-0" style={{ color: C.sidebar }} />SĐT: {hs.dien_thoai || "—"}</span>
-              <span className="flex items-start gap-2"><FaHouse className="mt-0.5 shrink-0" style={{ color: C.sidebar }} />
-                <span className="line-clamp-2">Địa chỉ: <b style={{ color: C.title }}>{hs.dia_chi || "—"}</b></span>
-              </span>
-            </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[18px] font-bold leading-snug" style={{ color: C.title }}>{hs.ho_ten}</div>
+            <div className="text-[15px] font-semibold" style={{ color: C.sub }}>{hs.ma_ho_so}</div>
           </div>
+        </div>
+        <div className="mt-2.5 text-[13.5px]">
+          <HvRow icon={<FaRegCalendarDays />} label="Ngày sinh" value={fmtDate(hs.ngay_sinh)} />
+          <HvRow icon={<FaIdCard />} label="CCCD" value={hs.cccd && <span className="inline-flex items-center gap-1">{hs.cccd}<TrungCccdIcon hs={hs} /></span>} />
+          <HvRow icon={<FaPhone />} label="SĐT" value={hs.dien_thoai} />
+          <HvRow icon={<FaHouse />} label="Địa chỉ" value={hs.dia_chi} />
+          <div className="my-1 border-t" style={{ borderColor: C.border }} />
+          <HvRow icon={<FaGraduationCap />} label="Khóa học" value={hs.khoa_hoc && <HvChip>{hs.khoa_hoc}</HvChip>} />
+          <HvRow icon={<FaCar />} label="Hạng đăng ký" value={(hs.loai_hinh || hs.hang) && <HvChip>{hs.loai_hinh || `Hạng ${hs.hang}`}</HvChip>} />
+          <HvRow icon={<FaHeartPulse />} label="Khám sức khoẻ" value={hs.kham_suc_khoe && <HvChip>{hs.kham_suc_khoe}</HvChip>}
+            extra={hs.kham_suc_khoe === KHAM_SK_TU_KHAM && (
+              <div className="mt-0.5 text-xs font-medium" style={{ color: C.text }}>
+                Ngày khám: {hs.ngay_kham ? <b>{fmtDate(hs.ngay_kham)}</b> : <i className="text-red-400">chưa nhập</i>}
+              </div>
+            )} />
+          <HvRow icon={<FaIdCard />} label="Đã có GPLX" value={hs.gplx_hang || hs.gplx_so
+            ? `Hạng ${hs.gplx_hang || "?"}${hs.gplx_so ? ` · số ${hs.gplx_so}` : ""}${hs.gplx_ngay_cap ? ` · cấp ${fmtDate(hs.gplx_ngay_cap)}` : ""}`
+            : null} />
         </div>
       </div>
 
+      </div>
+
+      <div className="shrink-0">
       <div className="mt-3 overflow-hidden rounded-2xl border" style={{ borderColor: C.border, boxShadow: SHADOW }}>
-        <div className="flex items-center gap-3 px-3.5 py-2.5 text-[15px] font-bold" style={{ background: C.soft, color: C.title }}>
-          <IconXe hang={hs.hang} className="text-[20px]" style={{ color: C.sidebar }} /> Thông tin khóa học
-        </div>
-        <KhoaRow icon={<FaIdCard />} label="Hạng đăng ký:">{hs.hang || "—"}</KhoaRow>
-        <KhoaRow icon={<IconXe hang={hs.hang} />} label="Khóa học:">{tenKhoa(hs) || "—"}</KhoaRow>
-        <KhoaRow icon={<FaCircleDollarToSlot />} label="Đơn giá:" hl>
+        <KhoaRow icon={<FaCircleDollarToSlot />} label="Đơn giá:" hl first>
           {/* phai_thu đã trừ chiết khấu -> đơn giá hiển thị trước chiết khấu */}
           {hs.phai_thu === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(hs.phai_thu + (Number(hs.chiet_khau) || 0))}
         </KhoaRow>
@@ -192,6 +227,9 @@ function ThongTinHocVien({ id, onChanged }) {
             </button>
           </span>
         </KhoaRow>
+        {hs.chiet_khau > 0 && nguonChietKhau(hs) && (
+          <div className="whitespace-nowrap px-3.5 pb-2.5 pt-0.5 text-left text-[12.5px]" style={{ color: "#A21CAF" }}>{nguonChietKhau(hs)}</div>
+        )}
         {hs.da_thu > 0 && (
           <KhoaRow icon={<FaCircleCheck />} label="Đã thu:">
             <span style={{ color: C.success }}>{fmtTien(hs.da_thu)}</span>
@@ -199,7 +237,6 @@ function ThongTinHocVien({ id, onChanged }) {
           </KhoaRow>
         )}
       </div>
-      <ChietKhauNote hs={hs} className="mt-3" />
       <ChietKhauModal hs={hs} open={moCk} onClose={() => setMoCk(false)} save={ktChietKhau}
         onDone={() => { setMoCk(false); qc.invalidateQueries({ queryKey: ["kt-hoc-vien", id] }); onChanged?.(); }} />
 
@@ -216,6 +253,7 @@ function ThongTinHocVien({ id, onChanged }) {
         ) : (
           <span className="text-[22px] font-extrabold tabular-nums" style={{ color: "#EC6A00" }}>{fmtTien(hs.con_lai)}</span>
         )}
+      </div>
       </div>
     </Spin>
   );
@@ -643,7 +681,7 @@ export default function PhongKeToan() {
       </div>
 
       {/* Cột trái: danh sách + tổng quan/nút · Cột phải: thông tin học viên + nhập tiền */}
-      <div className="relative grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="relative grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px]">
         <div className="flex min-h-0 min-w-0 flex-col">
           <div className={`${CARD} flex min-h-0 min-w-0 flex-1 flex-col p-3`} style={cardStyle}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -765,7 +803,7 @@ export default function PhongKeToan() {
               {thuGon ? <FaChevronDown /> : <FaChevronUp />}
             </button>
             {!thuGon && (
-              <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto p-3.5">
+              <div className="flex min-h-0 flex-1 flex-col p-3.5">
                 <ThongTinHocVien id={selectedId} onChanged={refresh} />
               </div>
             )}

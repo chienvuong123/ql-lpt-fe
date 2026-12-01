@@ -85,11 +85,11 @@ async function boThuMuc() {
 const DUOI_ANH = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/bmp": "bmp", "image/heic": "heic" };
 
 /**
- * Ghi ảnh vào thư mục đã chọn, tên file = mã hồ sơ (đổi tên tự động, ghi đè nếu đã có).
+ * Ghi ảnh vào thư mục đã chọn (chia moto|oto/năm/tháng), tên file = mã hồ sơ (đổi tên tự động, ghi đè nếu đã có).
  * nguon: dataURL hoặc File/Blob (ảnh gốc NV chọn). Gọi ngay trong lúc bấm nút
  * (trình duyệt chỉ cho xin lại quyền ghi khi người dùng vừa thao tác). -> "thư mục/tên file" | null
  */
-export async function luuAnhVaoThuMuc(nguon, ten) {
+export async function luuAnhVaoThuMuc(nguon, ten, hang) {
   const h = await layThuMuc();
   if (!h) return null;
   let quyen = await h.queryPermission({ mode: "readwrite" });
@@ -98,11 +98,17 @@ export async function luuAnhVaoThuMuc(nguon, ten) {
   const blob = nguon instanceof Blob ? nguon : await (await fetch(nguon)).blob();
   const ext = DUOI_ANH[blob.type] || String(nguon?.name || "").split(".").pop()?.toLowerCase() || "jpg";
   const tenFile = `${String(ten || "anh").replace(/[\\/:*?"<>|]/g, "_")}.${ext}`;
-  const fh = await h.getFileHandle(tenFile, { create: true });
+  // Chia thư mục giống ổ D trên máy chủ: <thư mục chọn>/moto|oto/YYYY/MM (mỗi tháng 1 thư mục)
+  const hangUp = String(hang || "").trim().toUpperCase();
+  const d = new Date();
+  const con = [!hangUp || hangUp.startsWith("A") ? "moto" : "oto", String(d.getFullYear()), String(d.getMonth() + 1).padStart(2, "0")];
+  let dir = h;
+  for (const ten of con) dir = await dir.getDirectoryHandle(ten, { create: true });
+  const fh = await dir.getFileHandle(tenFile, { create: true });
   const w = await fh.createWritable();
   await w.write(blob);
   await w.close();
-  return `${h.name}/${tenFile}`;
+  return `${h.name}/${con.join("/")}/${tenFile}`;
 }
 
 /** Tên thư mục đang chọn (để hiển thị) */

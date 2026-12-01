@@ -485,7 +485,7 @@ function ChupAnhStep({ hs, onSaved }) {
   // Lưu thêm vào thư mục trên máy (nếu đã cài đặt) — gọi ngay khi bấm để trình duyệt cho xin quyền ghi
   const luuThuMuc = (nguon, { batBuoc = false } = {}) => {
     if (!thuMuc || (!camCfg.tuLuuThuMuc && !batBuoc)) return;
-    luuAnhVaoThuMuc(nguon, hs.ma_ho_so || `ho-so-${hs.id}`)
+    luuAnhVaoThuMuc(nguon, hs.ma_ho_so || `ho-so-${hs.id}`, hs.hang)
       .then((p) => p && message.success(`Đã lưu ảnh vào thư mục: ${p}`))
       .catch((e) => message.warning(`Không lưu được vào thư mục: ${e.message}`));
   };

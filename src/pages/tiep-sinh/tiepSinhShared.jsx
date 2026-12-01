@@ -144,6 +144,8 @@ export function kiemTraSo(v, loai) {
   if (!raw) return { ok: false, msg: "Chưa nhập" };
   let so = raw.replace(/[^\d]/g, "");
   if (loai === "sdt" && so.startsWith("84") && so.length === 11) so = `0${so.slice(2)}`;
+  // HV không để lại SĐT -> nhập "0", không báo lỗi
+  if (loai === "sdt" && /^0+$/.test(raw)) return { ok: true, msg: "Không có SĐT" };
   const can = loai === "sdt" ? 10 : 12;
   const ten = loai === "sdt" ? "SĐT" : "CCCD";
   if (/[^\d\s.+]/.test(raw)) return { ok: false, msg: `${ten} có ký tự không phải số: "${raw}"` };
