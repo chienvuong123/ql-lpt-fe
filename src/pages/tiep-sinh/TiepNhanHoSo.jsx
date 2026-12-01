@@ -32,7 +32,7 @@ import OcrCccdModal from "./OcrCccdModal";
 import { NghiepVuButtons, coNghiepVu } from "./NghiepVuHoSo";
 import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
-import { MAU_DON, mauTheoHang, renderForms, printForms, downloadWord } from "./mauDon";
+import { MAU_DON, mauTheoHang, renderForms, printForms, downloadWord, ngayLamDonMacDinh } from "./mauDon";
 
 const STEPS = [
   { title: "Thông tin học viên", icon: <FaUser /> },
@@ -708,7 +708,7 @@ function DuyetStep({ hs }) {
 function XemTruocMau({ hs, forms }) {
   const ref = useRef(null);
   const formsKey = forms.join(",");
-  const key = `${hs.id}|${hs.updated_at}|${formsKey}`;
+  const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}`;
   const [done, setDone] = useState({ key: null, err: null }); // lần hiển thị gần nhất
   const loading = done.key !== key;
   const err = done.key === key ? done.err : null;
@@ -736,13 +736,13 @@ function XemTruocMau({ hs, forms }) {
   );
 }
 
-function InStep({ hs, forms, setForms }) {
+function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
   const [loadingKey, setLoadingKey] = useState(null);
   const daDuyet = hs.trang_thai === "da_duyet" || hs.trang_thai === "da_in";
   const taiWord = async (key) => {
     setLoadingKey(key);
     try {
-      await downloadWord(hs.id, key);
+      await downloadWord(hs.id, key, ngayLam?.format("YYYY-MM-DD"));
     } catch (e) {
       message.error(errMsg(e, "Tải file Word thất bại"));
     } finally {
@@ -755,6 +755,16 @@ function InStep({ hs, forms, setForms }) {
         <StatusTag hs={hs} />
         {hs.so_lan_in > 0 && <span className="text-slate-500">Đã in {hs.so_lan_in} lần · lần đầu {fmtDateTime(hs.in_at)}</span>}
         {!daDuyet && <span className="text-red-500">Hồ sơ cần được duyệt trước khi in</span>}
+        <span className="ml-auto flex items-center gap-2">
+          <Tooltip title="In trên Phiếu xác nhận, Đơn đề nghị, Đơn đăng ký tự học (hợp đồng giữ nguyên). Mặc định là ngày học viên khai hồ sơ">
+            <span className="font-medium text-slate-700">Ngày làm đơn:</span>
+          </Tooltip>
+          <DatePicker format="DD/MM/YYYY" value={ngayLam} allowClear={false} className="w-[140px]"
+            onChange={(v) => v && setNgayLam(v)} />
+          {!ngayLam?.isSame(ngayLamDonMacDinh(hs), "day") && (
+            <Button size="small" type="link" className="!px-0" onClick={() => setNgayLam(ngayLamDonMacDinh(hs))}>Về ngày khai</Button>
+          )}
+        </span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
         {MAU_DON.map((m) => {
@@ -773,7 +783,7 @@ function InStep({ hs, forms, setForms }) {
       </div>
       <div className="relative min-h-[260px] flex-1 overflow-auto rounded-xl border border-slate-200 bg-slate-100 p-3">
         {forms.length ? (
-          <XemTruocMau hs={hs} forms={forms} />
+          <XemTruocMau hs={{ ...hs, ngay_lam_don: ngayLam?.format("YYYY-MM-DD") }} forms={forms} />
         ) : (
           <Empty description="Chọn ít nhất 1 mẫu đơn để in" className="py-16" />
         )}
@@ -800,6 +810,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
   const qc = useQueryClient();
   const id = rawId ? String(rawId) : null;
   const [forms, setForms] = useState([]);
+  const [ngayLam, setNgayLam] = useState(null); // ngày làm đơn in trên mẫu (mặc định ngày khai hồ sơ)
   const [form] = Form.useForm();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -842,6 +853,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       setTimeout(() => form.validateFields(["ngay_sinh", "cccd", "dien_thoai"]).catch(() => {}), 0);
       setStep(suggestStep(hs));
       setForms(mauTheoHang(hs.hang));
+      setNgayLam(ngayLamDonMacDinh(hs));
       setFromScan(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi hồ sơ
@@ -943,7 +955,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     }
     const row = await run(() => ghiNhanInHoSo(base.id));
     if (row) {
-      await printForms({ ...base, ...row }, forms).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
+      await printForms({ ...base, ...row, ngay_lam_don: ngayLam?.format("YYYY-MM-DD") }, forms).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
       message.success(`Đang in ${forms.length} mẫu đơn`);
     }
   };
@@ -1170,7 +1182,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                 )}
                 {step === 1 && hs && <ChupAnhStep hs={hs} onSaved={setHs} />}
                 {step === 2 && hs && <DuyetStep hs={hs} />}
-                {step === 3 && hs && <InStep hs={hs} forms={forms} setForms={setForms} />}
+                {step === 3 && hs && <InStep hs={hs} forms={forms} setForms={setForms} ngayLam={ngayLam} setNgayLam={setNgayLam} />}
               </BluePanel>
             </div>
 

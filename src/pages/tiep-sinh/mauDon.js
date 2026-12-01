@@ -21,8 +21,15 @@ export const mauTheoHang = () => MAU_DON.map((m) => m.key);
 
 const sapXep = (keys) => MAU_DON.map((m) => m.key).filter((k) => keys.includes(k));
 
-function taiDocx(id, key) {
-  return axios.get(`${baseURL}/tiep-sinh/ho-so/${id}/mau-don/${key}`, { responseType: "blob" });
+/** Ngày làm đơn in trên phiếu xác nhận / đơn đề nghị / đơn tự học: mặc định ngày học viên khai hồ sơ */
+export const ngayLamDonMacDinh = (hs) => {
+  const v = hs?.thoi_gian_khai || hs?.created_at;
+  return v ? dayjs(v) : dayjs();
+};
+const ngayLamDon = (hs) => (hs.ngay_lam_don ? dayjs(hs.ngay_lam_don) : ngayLamDonMacDinh(hs));
+
+function taiDocx(id, key, ngay) {
+  return axios.get(`${baseURL}/tiep-sinh/ho-so/${id}/mau-don/${key}`, { responseType: "blob", params: ngay ? { ngay } : undefined });
 }
 
 // ─── Đơn đề nghị (HTML) ─────────────────────────────
@@ -38,6 +45,7 @@ const val = (v, dots = "...............................") => (v ? `<b>${esc(v)}<
 const PHOTO = `<div class="photo">Ảnh màu<br/>3 cm x 4 cm<br/>chụp không quá 06 tháng</div>`;
 
 function donDeNghiHtml(hs, { qr } = {}) {
+  const nl = ngayLamDon(hs);
   return `<section class="docx mau-page">
     <!-- Quốc hiệu, tiêu ngữ + đường kẻ ngang; dưới: ảnh 3x4 trái · tên đơn + kính gửi; QR mã hồ sơ góc phải (chỉ mã QR) -->
     <div class="qh" style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b>Độc lập - Tự do - Hạnh phúc</b>
@@ -60,7 +68,7 @@ function donDeNghiHtml(hs, { qr } = {}) {
       <p class="justify">Vi phạm hành chính trong lĩnh vực giao thông đường bộ với hình thức tước quyền sử dụng giấy phép lái xe: &nbsp;<span class="box"></span> có &nbsp;&nbsp;<span class="box"></span> không</p>
       <p class="justify">Tôi xin cam đoan những điều ghi trên là đúng sự thật, nếu sai tôi xin hoàn toàn chịu trách nhiệm.</p>
     </div>
-    <div class="sign"><i class="nowrap" style="white-space:nowrap">Hải Phòng, ngày ...... tháng ...... năm 20......</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
+    <div class="sign"><i class="nowrap" style="white-space:nowrap">Hải Phòng, ngày ${nl.format("DD")} tháng ${nl.format("MM")} năm ${nl.format("YYYY")}</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
   </section>`;
 }
 
@@ -127,7 +135,7 @@ const RENDER_OPTS = {
 export async function renderForms(container, hs, keys, { isCancelled } = {}) {
   const { renderAsync } = await import("docx-preview");
   const list = sapXep(keys);
-  const blobs = await Promise.all(list.map((k) => (MAU_HTML[k] ? null : taiDocx(hs.id, k).then((r) => r.data))));
+  const blobs = await Promise.all(list.map((k) => (MAU_HTML[k] ? null : taiDocx(hs.id, k, ngayLamDon(hs).format("YYYY-MM-DD")).then((r) => r.data))));
   if (isCancelled?.()) return false;
   // QR chứa mã hồ sơ (in lên Đơn đề nghị)
   const qr = list.includes("don_de_nghi") && hs.ma_ho_so
@@ -193,8 +201,8 @@ export async function printForms(hs, keys) {
 }
 
 /** Tải file Word đã điền sẵn thông tin */
-export async function downloadWord(id, key) {
-  const res = await taiDocx(id, key);
+export async function downloadWord(id, key, ngay) {
+  const res = await taiDocx(id, key, ngay);
   const cd = res.headers["content-disposition"] || "";
   const m = cd.match(/filename\*=UTF-8''([^;]+)/);
   const name = m ? decodeURIComponent(m[1]) : `${key}.docx`;

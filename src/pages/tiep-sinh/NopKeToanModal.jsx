@@ -31,11 +31,11 @@ function StatBox({ icon, color, label, children }) {
   );
 }
 
-const MAC_DINH = NHANH[2]; // 7 ngày qua
+const MAC_DINH = NHANH[0]; // Hôm nay
 const toParams = (r, ids) => ({ tu_ngay: r[0].format("YYYY-MM-DD"), den_ngay: r[1].format("YYYY-MM-DD"), ...(ids ? { ids } : {}) });
 
 /**
- * Danh sách gửi = mọi hồ sơ ĐÃ DUYỆT trong khoảng ngày (mặc định 7 ngày qua)
+ * Danh sách gửi = mọi hồ sơ ĐÃ DUYỆT trong khoảng ngày (mặc định hôm nay)
  * + hồ sơ NV tích chọn tay ở bảng chính (ids) — hồ sơ chưa duyệt chỉ được gửi theo cách này.
  */
 export default function NopKeToanModal({ open, onClose, ids = [] }) {
@@ -233,6 +233,10 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
             <div className="p-3">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={isFetching} pagination={false}
                 scroll={{ x: 1200, y: "calc(100vh - 560px)" }}
+                // cần bổ sung / chưa có giá -> nền cam; chưa duyệt -> nền đỏ nhạt (kể cả khi đang tích chọn)
+                rowClassName={(r) => (r.hop_le ? "" : !r.da_duyet
+                  ? "[&>td]:!bg-red-50 hover:[&>td]:!bg-red-100"
+                  : "[&>td]:!bg-orange-100 hover:[&>td]:!bg-orange-200")}
                 locale={{ emptyText: daGui ? "Đã gửi xong — không còn hồ sơ chờ gửi trong khoảng này" : "Không có hồ sơ đã thu tiền chưa gửi kế toán" }}
                 rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 48, getCheckboxProps: () => ({ disabled: !!daGui }) }}
                 className="[&_.ant-table-thead_th]:!font-semibold [&_.ant-table-tbody_td]:!text-[14px]" />

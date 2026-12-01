@@ -24,6 +24,7 @@ import {
   fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
 } from "./tiepSinhShared";
 import { printForms, mauTheoHang } from "./mauDon";
+import { chonNgayLamDon } from "./NgayLamDon";
 import { TiepNhanView } from "./TiepNhanHoSo";
 import OcrCccdModal from "./OcrCccdModal";
 import NopKeToanModal from "./NopKeToanModal";
@@ -434,9 +435,11 @@ export default function TongQuanTiepSinh() {
     }
   };
 
-  const inHoSo = async (id) => {
-    const row = await act(() => ghiNhanInHoSo(id));
-    if (row) await printForms(row, mauTheoHang(row.hang)).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
+  const inHoSo = async (hs) => {
+    const ngay = await chonNgayLamDon(hs);
+    if (!ngay) return;
+    const row = await act(() => ghiNhanInHoSo(hs.id));
+    if (row) await printForms({ ...row, ngay_lam_don: ngay }, mauTheoHang(row.hang)).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
   };
 
   const xoa = (r) =>
@@ -502,13 +505,14 @@ export default function TongQuanTiepSinh() {
   const spark = (key) => chart.map((d) => ({ v: d[key] }));
   const tyLe = tk?.ty_le || {};
   const tong = Object.values(tyLe).reduce((a, b) => a + b, 0);
-  const daXuLy = (tyLe.da_duyet || 0) + (tyLe.da_in || 0);
+  // Hồ sơ khai trong kỳ đang chọn (cùng kỳ với các thẻ): đã duyệt gồm cả đã in; duyệt có điều kiện = cần bổ sung
+  const daXuLy = tyLe.da_duyet || 0;
   const pct = (n) => (tong ? `${((n / tong) * 100).toFixed(1)}%` : "0%");
   const legend = [
     { key: "da_duyet", name: "Đã duyệt", value: tyLe.da_duyet || 0, color: "#22b45a" },
-    { key: "da_in", name: "Đã in", value: tyLe.da_in || 0, color: "#2f6fe4" },
     { key: "can_bo_sung", name: "Cần bổ sung", value: tyLe.can_bo_sung || 0, color: "#f59e0b" },
-    { key: "cho_duyet", name: "Khác", value: tyLe.cho_duyet || 0, color: "#d5dbe4" },
+    { key: "cho_duyet", name: "Chờ duyệt", value: tyLe.cho_duyet || 0, color: "#2f6fe4" },
+    { key: "khac", name: "Khác (bỏ học)", value: tyLe.khac || 0, color: "#d5dbe4" },
   ];
 
   const columns = COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => {
@@ -630,17 +634,16 @@ export default function TongQuanTiepSinh() {
             </div>
           </Card>
 
-          <Card title="Tỷ lệ xử lý hồ sơ" icon={<FaShieldAlt />}>
+          <Card title={`Tỷ lệ xử lý hồ sơ (${ky === 1 ? "hôm nay" : `${ky} ngày`})`} icon={<FaShieldAlt />}>
             <div className="flex h-full items-center gap-4">
               <div className="relative aspect-square h-full max-h-40 min-h-[120px] shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={[{ v: daXuLy }, { v: Math.max(tong - daXuLy, tong ? 0 : 1) }]}
+                      data={tong ? legend.map((l) => ({ v: l.value })) : [{ v: 1 }]}
                       dataKey="v" innerRadius="74%" outerRadius="100%" startAngle={90} endAngle={-270} stroke="none" isAnimationActive={false}
                     >
-                      <Cell fill="#22b45a" />
-                      <Cell fill="#dfe5ee" />
+                      {tong ? legend.map((l) => <Cell key={l.key} fill={l.color} />) : <Cell fill="#dfe5ee" />}
                     </Pie>
                   </PieChart>
                 </ResponsiveContainer>
@@ -653,7 +656,7 @@ export default function TongQuanTiepSinh() {
                 {legend.map((l) => (
                   <div key={l.key} className="flex items-center justify-between gap-2 whitespace-nowrap text-[14px]">
                     <span className="flex items-center gap-2 text-slate-700"><span className="h-3 w-3 rounded-full" style={{ background: l.color }} />{l.name}</span>
-                    <span className="font-semibold text-slate-800">{pct(l.value)}</span>
+                    <span className="font-semibold text-slate-800">{pct(l.value)} <span className="font-normal text-slate-500">({l.value})</span></span>
                   </div>
                 ))}
               </div>
@@ -856,7 +859,7 @@ export default function TongQuanTiepSinh() {
               <div className="grid grid-cols-5 gap-2">
                 {[
                   { label: "Duyệt hồ sơ", icon: <FaCheckCircle />, color: "#1f6ae0", bg: "#e8f0ff", disabled: !sel || !!sel.khai_giang_at || !["cho_duyet", "can_bo_sung"].includes(sel.trang_thai), onClick: () => openPopup(sel.id) },
-                  { label: "In hồ sơ", icon: <FaPrint />, color: "#7b4fe0", bg: "#f1ebff", disabled: !sel || !["da_duyet", "da_in"].includes(sel.trang_thai), onClick: () => inHoSo(sel.id) },
+                  { label: "In hồ sơ", icon: <FaPrint />, color: "#7b4fe0", bg: "#f1ebff", disabled: !sel || !["da_duyet", "da_in"].includes(sel.trang_thai), onClick: () => inHoSo(sel) },
                   { label: "Tiếp nhận hồ sơ mới", icon: <FaUserPlus />, color: "#0e7490", bg: "#e0f7fb", onClick: () => openPopup(null) },
                   { label: "Nhập từ ảnh CCCD (OCR)", icon: <FaIdCard />, color: "#ea580c", bg: "#fff1e6", onClick: () => setOcrOpen(true) },
                   { label: "Yêu cầu bổ sung", icon: <FaFolderPlus />, color: "#22a84f", bg: "#e6f8ec", disabled: !sel || !!sel.khai_giang_at || ["da_in", "can_bo_sung", "bo_hoc"].includes(sel.trang_thai), onClick: () => setTraId(sel.id) },
