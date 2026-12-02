@@ -70,6 +70,13 @@ const soTien = (v) => {
  */
 export function tinhPhaiThu(hs, cfg = {}) {
   if (!hs) return null;
+  const t = tinhPhaiThuGoc(hs, cfg);
+  // Bỏ học -> phải thu về 0 (báo cáo không cộng), giữ số tiền cũ để hiển thị
+  if (hs.trang_thai === "bo_hoc") return { ...t, boHoc: true, conLaiCu: t.conLai, conLai: 0 };
+  return t;
+}
+
+function tinhPhaiThuGoc(hs, cfg) {
   const meta = loaiHinhMeta(hs.loai_hinh);
   const giaGoc = meta ? soTien(cfg[meta.giaKey]) : null;
   // Đã có GPLX ô tô -> giảm trừ học phí theo bảng giá

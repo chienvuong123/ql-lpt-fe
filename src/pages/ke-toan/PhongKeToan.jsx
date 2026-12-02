@@ -248,11 +248,11 @@ function ThongTinHocVien({ id, onChanged }) {
           <div className="flex items-center gap-2 font-bold"><FaUserSlash /> Bỏ học{hs.ly_do_bo_hoc ? ` - ${hs.ly_do_bo_hoc}` : ""}</div>
           {hs.kt_bo_hoc_at ? (
             <>
-              <div>Kế toán đã duyệt {fmtDateTime(hs.kt_bo_hoc_at)}{hs.kt_bo_hoc_nguoi ? ` · ${hs.kt_bo_hoc_nguoi}` : ""} — học phí về 0</div>
-              {hs.bo_hoc_so_tien_cu > 0 && <div>Học phí cũ: <b>{fmtTien(hs.bo_hoc_so_tien_cu)}</b>{hs.da_thu > 0 ? ` · đã nộp ${fmtTien(hs.da_thu)}` : ""}</div>}
+              <div>Kế toán đã duyệt {fmtDateTime(hs.kt_bo_hoc_at)}{hs.kt_bo_hoc_nguoi ? ` · ${hs.kt_bo_hoc_nguoi}` : ""}</div>
               {hs.kt_bo_hoc_ghi_chu && <div>Ghi chú KT: <b>{hs.kt_bo_hoc_ghi_chu}</b></div>}
             </>
           ) : <div>Chờ kế toán duyệt bỏ học (mục Tiếp sinh)</div>}
+          <div>Học phí về 0{hs.bo_hoc_so_tien_cu > 0 ? <> — số tiền trước đó: <b>{fmtTien(hs.bo_hoc_so_tien_cu)}</b></> : ""}{hs.da_thu > 0 ? ` · đã nộp ${fmtTien(hs.da_thu)}` : ""}</div>
         </div>
       )}
 

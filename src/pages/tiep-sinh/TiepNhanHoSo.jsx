@@ -107,14 +107,18 @@ function PhaiThuBox({ hs, compact = false }) {
     <div className={`flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`}>
       <div className="min-w-0">
         <div className="flex items-center gap-2 text-sm font-semibold text-orange-700"><FaMoneyBillWave /> Số tiền phải thu</div>
-        {(chiTiet || t.nhapTay) && (
+        {t.boHoc ? (
+          <div className="truncate text-xs text-slate-500">
+            Học viên bỏ học — số tiền trước đó: <b>{t.conLaiCu === null ? "chưa có giá" : fmtTien(t.conLaiCu)}</b>
+          </div>
+        ) : (chiTiet || t.nhapTay) && (
           <div className="truncate text-xs text-slate-500">
             {t.nhapTay ? `Theo cột Tổng thu${t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : ""}${t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : ""}` : chiTiet}
           </div>
         )}
       </div>
       <div className={`shrink-0 font-extrabold text-orange-600 ${compact ? "text-xl" : "text-2xl"}`}>
-        {t.tong !== null ? (t.conLai < 0 ? <span className="text-green-600">Dư {fmtTien(-t.conLai)}</span> : fmtTien(t.conLai)) : (
+        {t.boHoc ? fmtTien(0) : t.tong !== null ? (t.conLai < 0 ? <span className="text-green-600">Dư {fmtTien(-t.conLai)}</span> : fmtTien(t.conLai)) : (
           <span className="text-sm font-semibold italic text-red-500">
             {!hs.loai_hinh ? "Chưa chọn loại hình" : "Chưa cài bảng giá (Cấu hình)"}
           </span>
@@ -360,7 +364,7 @@ function PhaiThuForm({ form, hs }) {
   const loai_hinh = Form.useWatch("loai_hinh", form);
   const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
   const gplx_hang = Form.useWatch("gplx_hang", form);
-  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau }} />;
+  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────

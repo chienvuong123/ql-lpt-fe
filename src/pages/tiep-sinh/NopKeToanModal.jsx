@@ -148,7 +148,9 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
     { title: "Loại hình", dataIndex: "loai_hinh", width: 160, ellipsis: { showTitle: true } },
     { title: "Đầu mối", dataIndex: "dau_moi", width: 170, ellipsis: { showTitle: true } },
     { title: "Hạng", dataIndex: "hang", width: 56, align: "center" },
-    { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v, r) => (r.da_gui_truoc ? <Tooltip title="Học phí đã gửi kế toán ở đợt trước — lần này chỉ báo bỏ học"><span className="whitespace-nowrap text-slate-400">Đã gửi trước</span></Tooltip> : v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
+    { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v, r) => (r.bo_hoc ? (
+        <div className="whitespace-nowrap leading-tight">0 đ{r.bo_hoc_so_tien_cu ? <div className="text-[11px] text-slate-400 line-through">{fmtTien(r.bo_hoc_so_tien_cu)}</div> : null}</div>
+      ) : v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
     {
       title: "Trạng thái", width: 120, align: "center",
       render: (_, r) =>

@@ -137,11 +137,10 @@ function ThongTin({ row }) {
       {row.bo_hoc && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13.5px] text-red-700">
           <div className="flex items-center gap-2 font-bold"><FaUserSlash /> Bỏ học{row.ly_do_bo_hoc ? ` - ${row.ly_do_bo_hoc}` : ""}</div>
-          {row.da_gui_truoc && <div className="mt-0.5">Học phí đã gửi kế toán ở đợt trước — đợt này chỉ báo bỏ học.</div>}
+          {row.bo_hoc_so_tien_cu ? <div className="mt-0.5">Học phí về 0 — số tiền trước đó: <b>{fmtTien(row.bo_hoc_so_tien_cu)}</b></div> : null}
           {row.kt_bo_hoc_at ? (
             <div className="mt-0.5">
-              Kế toán đã duyệt {fmtGio(row.kt_bo_hoc_at)}{row.kt_bo_hoc_nguoi ? ` bởi ${row.kt_bo_hoc_nguoi}` : ""} — học phí về 0
-              {row.bo_hoc_so_tien_cu ? ` (trước đó ${fmtTien(row.bo_hoc_so_tien_cu)})` : ""}
+              Kế toán đã duyệt {fmtGio(row.kt_bo_hoc_at)}{row.kt_bo_hoc_nguoi ? ` bởi ${row.kt_bo_hoc_nguoi}` : ""}
               {row.kt_bo_hoc_ghi_chu && <div>Ghi chú KT: <b>{row.kt_bo_hoc_ghi_chu}</b></div>}
             </div>
           ) : row.bao_bo_hoc ? <div className="mt-0.5">Chờ kế toán duyệt bỏ học</div> : null}
@@ -401,7 +400,9 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
     { title: "Khóa học", width: 110, render: (_, r) => tenKhoa(r) },
-    { title: "Học phí", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.da_gui_truoc ? <span style={{ color: C.sub }}>Đã gửi đợt trước</span> : v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
+    { title: "Học phí", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.bo_hoc ? (
+      <div className="whitespace-nowrap leading-tight">0 đ{r.bo_hoc_so_tien_cu ? <div className="text-[11px] line-through" style={{ color: C.sub }}>{fmtTien(r.bo_hoc_so_tien_cu)}</div> : null}</div>
+    ) : v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
     {
       title: "Trạng thái", width: 130, align: "center",
       render: (_, r) =>

@@ -500,7 +500,12 @@ export default function TongQuanTiepSinh() {
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 54, align: "center" },
-    { key: "phai_thu", title: "Phải thu", width: 108, align: "right", render: (_, r) => nowrap(fmtTien(phaiThu(r))), xuat: phaiThu },
+    { key: "phai_thu", title: "Phải thu", width: 108, align: "right", render: (_, r) => {
+      const t = tinhPhaiThu(r, cauHinh);
+      return t?.boHoc ? (
+        <div className="whitespace-nowrap leading-tight">0 đ<div className="text-[11px] text-slate-400 line-through">{fmtTien(t.conLaiCu)}</div></div>
+      ) : nowrap(fmtTien(phaiThu(r)));
+    }, xuat: phaiThu },
     { key: "trang_thai", title: "Trạng thái", width: 120, render: (_, r) => <Pill row={r} />,
       xuat: (r) => {
         const ct = chiTietTrangThai(r);
@@ -703,26 +708,26 @@ export default function TongQuanTiepSinh() {
                       tabIndex={0}
                       onClick={() => openPopup(q.id)}
                       onKeyDown={(e) => e.key === "Enter" && openPopup(q.id)}
-                      className={`flex cursor-pointer items-center gap-4 rounded-xl px-4 py-2 text-left transition hover:bg-blue-50 ${
+                      className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left transition hover:bg-blue-50 ${
                         i === 0 && !xemDaAn ? "border-2 border-blue-300 bg-blue-50/60 shadow-sm" : "border-b border-slate-100"
                       }`}
                     >
-                      <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base ${q.gioi_tinh === "Nữ" ? "bg-pink-100 text-pink-500" : "bg-blue-100 text-blue-600"}`}>
-                        <UserOutlined />
-                      </span>
-                      <span className="w-12 shrink-0 text-[16px] font-bold" style={{ color: "#2f6fe4" }}>{String(q.so_thu_tu || 0).padStart(4, "0")}</span>
+                      <span className="w-6 shrink-0 text-right text-[13px] font-bold tabular-nums" style={{ color: "#2f6fe4" }}>{i + 1}</span>
                       <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-slate-800">{q.ho_ten}</span>
-                      <Tooltip title="Đầu mối tuyển sinh">
-                        <span className="max-w-[150px] shrink-0 truncate rounded-full bg-indigo-50 px-2.5 py-0.5 text-[13px] font-medium text-indigo-700">{q.dau_moi || "TT"}</span>
-                      </Tooltip>
-                      <span className="flex shrink-0 items-center gap-1.5 text-[14px] tabular-nums text-slate-700">
-                        <ClockCircleOutlined /> {fmtWait(now.diff(dayjs(q.thoi_gian_khai), "second"))}
+                      <span className="flex w-[140px] shrink-0 justify-center">
+                        <Tooltip title="Đầu mối tuyển sinh">
+                          <span className="max-w-full truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[12.5px] font-medium text-indigo-700">{q.dau_moi || "TT"}</span>
+                        </Tooltip>
                       </span>
-                      <span className="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold text-orange-600" style={{ background: "#ffe9cc" }}>Chờ duyệt</span>
+                      <Tooltip title={`Khai lúc ${fmtDateTime(q.thoi_gian_khai)}`}>
+                        <span className="flex w-[92px] shrink-0 items-center justify-end gap-1.5 whitespace-nowrap text-[14px] tabular-nums text-slate-700">
+                          <ClockCircleOutlined /> {fmtWait(now.diff(dayjs(q.thoi_gian_khai), "second"))}
+                        </span>
+                      </Tooltip>
                       <Tooltip title={xemDaAn ? "Hiện lại trong hàng đợi" : "Ẩn khỏi hàng đợi (HV làm thủ tục trước, đến sau)"}>
                         <button type="button" onClick={(e) => { e.stopPropagation(); anHangDoi(q, !xemDaAn); }}
-                          className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[13px] font-medium text-slate-600 transition hover:border-blue-400 hover:text-blue-600">
-                          {xemDaAn ? <><EyeOutlined /> Hiện</> : <><EyeInvisibleOutlined /> Ẩn</>}
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[14px] text-slate-500 transition hover:border-blue-400 hover:text-blue-600">
+                          {xemDaAn ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                         </button>
                       </Tooltip>
                     </div>
