@@ -4,11 +4,11 @@ import { Dropdown, Empty, Input, Modal, Pagination, Select, Spin, Table, Tooltip
 import {
   FaClipboardList, FaClipboardUser, FaUsers, FaClock, FaCircleCheck, FaCubes, FaIdCard, FaPhone, FaRegCalendarDays,
   FaGraduationCap, FaFileInvoiceDollar, FaDownload, FaRegFileLines, FaPrint, FaCheck, FaLock, FaUser, FaXmark,
-  FaMagnifyingGlass, FaFilter, FaChevronDown, FaAnglesLeft, FaAnglesRight,
+  FaMagnifyingGlass, FaFilter, FaChevronDown, FaAnglesLeft, FaAnglesRight, FaUserSlash,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { getKtDot, getKtChiTietDot, getKtChiTiet, ktDuyetDot, errMsg } from "../../apis/apiTiepSinh";
+import { getKtDot, getKtChiTietDot, getKtChiTiet, ktDuyetDot, ktDuyetBoHoc, errMsg } from "../../apis/apiTiepSinh";
 import { fmtDate, fmtTien } from "../tiep-sinh/tiepSinhShared";
 import { bienBanHtml } from "../tiep-sinh/bienBanNopKt";
 import { tenKhoa, phieuThuDotHtml, phieuThuDotNhieuHtml, inHtml } from "./phieuThu";
@@ -34,6 +34,17 @@ const LOC = [
   { key: "cho_duyet", label: "Chờ duyệt" },
   { key: "da_duyet", label: "Đã duyệt" },
 ];
+const TAT_CA = "tat_ca";
+// Gom các dòng theo đợt: [[dot, rows], ...]
+const theoDot = (rows, dotMacDinh) => {
+  const m = new Map();
+  for (const r of rows) {
+    const d = r._dot || dotMacDinh;
+    if (!m.has(d.id)) m.set(d.id, [d, []]);
+    m.get(d.id)[1].push(r);
+  }
+  return [...m.values()];
+};
 const fmtGio = (v) => (v ? dayjs(v).format("HH:mm - DD/MM/YYYY") : "—");
 
 function Stat({ icon, label, value, valueColor = C.title }) {
@@ -123,6 +134,19 @@ function ThongTin({ row }) {
         </div>
       </div>
 
+      {row.bo_hoc && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13.5px] text-red-700">
+          <div className="flex items-center gap-2 font-bold"><FaUserSlash /> Bỏ học{row.ly_do_bo_hoc ? ` - ${row.ly_do_bo_hoc}` : ""}</div>
+          {row.da_gui_truoc && <div className="mt-0.5">Học phí đã gửi kế toán ở đợt trước — đợt này chỉ báo bỏ học.</div>}
+          {row.kt_bo_hoc_at ? (
+            <div className="mt-0.5">
+              Kế toán đã duyệt {fmtGio(row.kt_bo_hoc_at)}{row.kt_bo_hoc_nguoi ? ` bởi ${row.kt_bo_hoc_nguoi}` : ""} — học phí về 0
+              {row.bo_hoc_so_tien_cu ? ` (trước đó ${fmtTien(row.bo_hoc_so_tien_cu)})` : ""}
+              {row.kt_bo_hoc_ghi_chu && <div>Ghi chú KT: <b>{row.kt_bo_hoc_ghi_chu}</b></div>}
+            </div>
+          ) : row.bao_bo_hoc ? <div className="mt-0.5">Chờ kế toán duyệt bỏ học</div> : null}
+        </div>
+      )}
       {row.kt_duyet_at && (
         <div className="flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2 text-[13px]" style={{ color: C.success }}>
           <FaLock /> Đã duyệt {fmtGio(row.kt_duyet_at)}{row.kt_nguoi_duyet ? ` bởi ${row.kt_nguoi_duyet}` : ""} — dữ liệu đã khoá
@@ -150,7 +174,9 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
   const qc = useQueryClient();
   const [dotId, setDotId] = useState(null);
   const [search, setSearch] = useState("");
-  const [loc, setLoc] = useState("tat_ca");
+  // Mặc định ẩn học viên đã duyệt (chỉ hiện chờ duyệt); xem phiếu thu đã thu ở tab "Phiếu thu đã thu"
+  const [loc, setLoc] = useState("cho_duyet");
+  const [view, setView] = useState("hv"); // hv | phieu
   const [checked, setChecked] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -162,19 +188,69 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
   useEffect(() => {
     if (!open) return;
     setSearch("");
-    setLoc("tat_ca");
+    setLoc("cho_duyet");
   }, [open]);
+  // Nhiều đợt còn chờ duyệt -> mặc định gộp "Tất cả đợt chờ duyệt" (khớp số trên nút Tiếp sinh)
+  const dotCho = useMemo(() => dots.filter((d) => d.cho_duyet > 0), [dots]);
+  const coTatCa = dotCho.length > 1;
   useEffect(() => {
-    if (open && dots.length && !dots.some((d) => d.id === dotId)) setDotId(dots[0].id);
-  }, [open, dots, dotId]);
+    if (!open || !dots.length) return;
+    if (dotId === TAT_CA ? !coTatCa : !dots.some((d) => d.id === dotId)) setDotId(coTatCa ? TAT_CA : dots[0].id);
+  }, [open, dots, dotId, coTatCa]);
 
-  const { data: ctRes, isFetching } = useQuery({ queryKey: ["kt-dot", dotId], queryFn: () => getKtChiTietDot(dotId), enabled: open && !!dotId, staleTime: 0 });
+  const { data: ctRes, isFetching } = useQuery({
+    queryKey: ["kt-dot", dotId, dotId === TAT_CA ? dotCho.map((d) => d.id).join(",") : ""],
+    queryFn: async () => {
+      if (dotId !== TAT_CA) return getKtChiTietDot(dotId);
+      // Gộp các đợt còn chờ duyệt; mỗi dòng nhớ đợt của nó để duyệt / in phiếu theo đúng đợt
+      const ds = await Promise.all(dotCho.map((d) => getKtChiTietDot(d.id)));
+      const data = [];
+      for (const r of ds) for (const x of r.data.data) data.push({ ...x, _dot: r.data.dot });
+      return {
+        data: {
+          dot: {
+            id: TAT_CA, ma_dot: `Tất cả đợt chờ duyệt (${ds.length})`, tu_ngay: null, den_ngay: null, ghi_chu: null,
+            nguoi: [...new Set(ds.map((r) => r.data.dot.nguoi).filter(Boolean))].join(", "),
+            created_at: ds.map((r) => r.data.dot.created_at).sort().pop(),
+          },
+          data,
+          tong_hv: data.length,
+          cho_duyet: ds.reduce((t, r) => t + r.data.cho_duyet, 0),
+          da_duyet: ds.reduce((t, r) => t + r.data.da_duyet, 0),
+          tong_tien: ds.reduce((t, r) => t + r.data.tong_tien, 0),
+        },
+      };
+    },
+    enabled: open && !!dotId && (dotId !== TAT_CA || dotCho.length > 0),
+    staleTime: 0,
+  });
   const ct = ctRes?.data?.dot?.id === dotId ? ctRes.data : null;
+  const dotCua = (r) => r?._dot || ct?.dot;
   const all = useMemo(() => ct?.data || [], [ct]);
+
+  // Phiếu thu đã thu trong đợt: gom theo số phiếu (1 lần duyệt = 1 phiếu chung cho nhiều HV)
+  const dsPhieu = useMemo(() => {
+    const nhom = new Map();
+    for (const r of all) {
+      for (const p of r.phieu_thu || []) {
+        const g = nhom.get(p.so_phieu) || { so_phieu: p.so_phieu, created_at: p.created_at, nguoi_thu: p.nguoi_thu, so_tien: 0, ho_so: [] };
+        g.so_tien += p.so_tien;
+        g.ho_so.push({ ...r, so_tien_thu: p.so_tien });
+        nhom.set(p.so_phieu, g);
+      }
+    }
+    return [...nhom.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  }, [all]);
+  // Đổi đợt: còn HV chờ duyệt -> danh sách chờ duyệt; duyệt xong hết -> danh mục phiếu thu
+  const ctDotId = ct?.dot?.id;
+  const ctCho = ct?.cho_duyet;
+  useEffect(() => {
+    if (ctDotId) setView(ctCho ? "hv" : "phieu");
+  }, [ctDotId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mặc định tick các học viên chờ duyệt
   useEffect(() => {
-    setChecked(all.filter((r) => !r.kt_duyet_at).map((r) => r.id));
+    setChecked(all.filter((r) => !r.xong).map((r) => r.id));
     setSelectedId((id) => (all.some((r) => r.id === id) ? id : all[0]?.id ?? null));
   }, [all]);
 
@@ -182,7 +258,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
     const q = search.trim().toLowerCase();
     return all.filter(
       (r) =>
-        (loc === "tat_ca" || (loc === "da_duyet") === !!r.kt_duyet_at) &&
+        (loc === "tat_ca" || (loc === "da_duyet") === !!r.xong) &&
         (!q || [r.ho_ten, r.cccd, r.ma_ho_so].some((v) => String(v || "").toLowerCase().includes(q))),
     );
   }, [all, search, loc]);
@@ -194,7 +270,9 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
 
   const selected = all.find((r) => r.id === selectedId) || null;
   const chon = all.filter((r) => checked.includes(r.id));
-  const chonChoDuyet = chon.filter((r) => !r.kt_duyet_at);
+  // chờ duyệt thu (HV thường) / chờ duyệt bỏ học (tiếp sinh báo bỏ học ở đợt này)
+  const chonChoDuyet = chon.filter((r) => !r.xong && !r.bao_bo_hoc);
+  const chonBoHoc = chon.filter((r) => !r.xong && r.bao_bo_hoc);
   const chonDaDuyet = chon.filter((r) => r.kt_duyet_at);
 
   const lamMoi = () => {
@@ -218,13 +296,52 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
       onOk: async () => {
         setSaving(true);
         try {
-          const r = await ktDuyetDot(dotId, chonChoDuyet.map((x) => x.id));
-          const pc = r.data.phieu_chung;
-          message.success(`Đã duyệt thu ${r.data.vua_duyet.length} học viên${pc ? ` — phiếu thu ${pc.so_phieu}` : ""}`);
-          if (pc) inHtml(phieuThuDotHtml(pc, r.data.dot));
+          // mỗi đợt duyệt riêng (mỗi đợt 1 phiếu thu chung)
+          const phieu = [];
+          let soHv = 0;
+          for (const [d, ds] of theoDot(chonChoDuyet, ct.dot)) {
+            const r = await ktDuyetDot(d.id, ds.map((x) => x.id));
+            soHv += r.data.vua_duyet.length;
+            if (r.data.phieu_chung) phieu.push({ phieu: r.data.phieu_chung, dot: r.data.dot });
+          }
+          message.success(`Đã duyệt thu ${soHv} học viên${phieu.length ? ` — phiếu thu ${phieu.map((x) => x.phieu.so_phieu).join(", ")}` : ""}`);
+          if (phieu.length === 1) inHtml(phieuThuDotHtml(phieu[0].phieu, phieu[0].dot));
+          else if (phieu.length > 1) inHtml(phieuThuDotNhieuHtml(phieu));
           lamMoi();
         } catch (e) {
           message.error(errMsg(e, "Duyệt thu thất bại"));
+        } finally {
+          setSaving(false);
+        }
+      },
+    });
+  };
+
+  const duyetBoHoc = () => {
+    if (!chonBoHoc.length) return message.warning("Chọn học viên bỏ học chờ duyệt");
+    let gc = "";
+    Modal.confirm({
+      title: `Duyệt ${chonBoHoc.length} học viên bỏ học?`,
+      width: 520,
+      content: (
+        <div>
+          <div className="mb-1">{chonBoHoc.map((r) => `${r.ho_ten} (${r.ma_ho_so})`).join(", ")}</div>
+          <div className="mb-2 text-slate-600">Sau khi duyệt, học phí của các học viên này về <b>0</b> (vẫn lưu số tiền cũ đã nộp).</div>
+          <div className="mb-1 font-semibold">Ghi chú của kế toán</div>
+          <Input.TextArea rows={3} maxLength={500} placeholder="VD: đã hoàn tiền cho HV / giữ tiền chuyển HV khác..."
+            onChange={(e) => { gc = e.target.value; }} />
+        </div>
+      ),
+      okText: "Duyệt bỏ học",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setSaving(true);
+        try {
+          for (const [d, ds] of theoDot(chonBoHoc, ct.dot)) await ktDuyetBoHoc(d.id, ds.map((x) => x.id), gc.trim());
+          message.success(`Đã duyệt ${chonBoHoc.length} học viên bỏ học`);
+          lamMoi();
+        } catch (e) {
+          message.error(errMsg(e, "Duyệt bỏ học thất bại"));
         } finally {
           setSaving(false);
         }
@@ -247,18 +364,20 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
       }
     }
     const list = [...nhom.values()].sort((a, b) => a.so_phieu.localeCompare(b.so_phieu));
-    inHtml(phieuThuDotNhieuHtml(list.map((phieu) => ({ phieu, dot: ct.dot }))));
+    inHtml(phieuThuDotNhieuHtml(list.map((phieu) => ({ phieu, dot: dotCua(phieu.ho_so[0]) }))));
   };
 
   const xuatExcel = () => {
     if (!all.length) return;
     const data = (chon.length ? chon : all).map((r, i) => ({
       STT: i + 1,
+      ...(dotId === TAT_CA ? { "Đợt gửi": dotCua(r)?.ma_dot || "" } : {}),
       "Mã hồ sơ": r.ma_ho_so,
       "Họ và tên": r.ho_ten,
       "Ngày sinh": fmtDate(r.ngay_sinh),
       CCCD: r.cccd || "",
       "Điện thoại": r.dien_thoai || "",
+      "Địa chỉ": r.dia_chi || "",
       Hạng: r.hang || "",
       "Khoá học": tenKhoa(r),
       "Học phí theo bảng giá": r.gia_goc ?? "",
@@ -272,20 +391,29 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
     ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Dot gui");
-    XLSX.writeFile(wb, `${ct.dot.ma_dot}.xlsx`);
+    XLSX.writeFile(wb, `${dotId === TAT_CA ? "cac-dot-cho-duyet" : ct.dot.ma_dot}.xlsx`);
   };
 
   const columns = [
     { title: "STT", width: 56, align: "center", render: (_, __, i) => (trang - 1) * page.limit + i + 1 },
+    ...(dotId === TAT_CA ? [{ title: "Đợt gửi", width: 150, render: (_, r) => <span className="whitespace-nowrap text-[13px]" style={{ color: C.sub }}>{dotCua(r)?.ma_dot}</span> }] : []),
     { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
     { title: "Khóa học", width: 110, render: (_, r) => tenKhoa(r) },
-    { title: "Học phí", dataIndex: "so_tien", width: 120, align: "right", render: (v) => (v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
+    { title: "Học phí", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.da_gui_truoc ? <span style={{ color: C.sub }}>Đã gửi đợt trước</span> : v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
     {
       title: "Trạng thái", width: 130, align: "center",
       render: (_, r) =>
-        r.kt_duyet_at ? (
+        r.bao_bo_hoc ? (
+          <Tooltip title={r.ly_do_bo_hoc ? `Bỏ học - ${r.ly_do_bo_hoc}` : "Bỏ học"}>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-red-100 px-2.5 py-1 text-[13px] font-semibold text-red-600">
+              <FaUserSlash /> {r.kt_bo_hoc_at ? "Đã duyệt bỏ học" : "Bỏ học - chờ duyệt"}
+            </span>
+          </Tooltip>
+        ) : r.bo_hoc ? (
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md bg-red-100 px-2.5 py-1 text-[13px] font-semibold text-red-600"><FaUserSlash /> Bỏ học</span>
+        ) : r.kt_duyet_at ? (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#DCF5E5", color: C.success }}><FaCircleCheck /> Đã duyệt</span>
         ) : (
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#FFF1DC", color: "#E8730C" }}><FaClock /> Chờ duyệt</span>
@@ -331,12 +459,20 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                       className="min-w-[170px]"
                       labelRender={(o) => <span className="text-[17px] font-extrabold" style={{ color: C.title }}>{o.label}</span>}
                       style={{ color: C.title }}
-                      options={dots.map((d) => ({
-                        value: d.id,
-                        label: d.ma_dot,
-                        hint: d.cho_duyet ? `(${d.cho_duyet} chờ duyệt)` : "(đã duyệt xong)",
-                        cho: d.cho_duyet,
-                      }))}
+                      options={[
+                        ...(coTatCa ? [{
+                          value: TAT_CA,
+                          label: `Tất cả đợt chờ duyệt (${dotCho.length})`,
+                          hint: `(${dotCho.reduce((t, d) => t + d.cho_duyet, 0)} chờ duyệt)`,
+                          cho: 1,
+                        }] : []),
+                        ...dots.map((d) => ({
+                          value: d.id,
+                          label: d.ma_dot,
+                          hint: d.cho_duyet ? `(${d.cho_duyet} chờ duyệt)` : "(đã duyệt xong)",
+                          cho: d.cho_duyet,
+                        })),
+                      ]}
                       optionRender={(o) => (
                         <span className="font-bold" style={{ color: C.title }}>
                           {o.data.label}{" "}
@@ -360,19 +496,66 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
               <div className="flex min-w-0 flex-col overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
                 <div className="flex flex-wrap items-center gap-3 p-3 pb-0">
                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3 rounded-xl px-4 py-2 text-white" style={{ background: HEAD }}>
-                    <span className="mr-auto flex items-center gap-2.5 text-[17px] font-bold"><FaClipboardList /> Danh sách học viên ({all.length})</span>
-                    <Input allowClear prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} placeholder="Tìm theo họ tên, CCCD, mã hồ sơ..."
-                      value={search} onChange={(e) => setSearch(e.target.value)} className="!h-9 !rounded-lg" style={{ width: 320 }} />
+                    <div className="mr-auto flex items-center gap-1.5">
+                      {[
+                        { k: "hv", icon: <FaClipboardList />, label: loc === "cho_duyet" ? `Chờ duyệt (${ct?.cho_duyet ?? 0})` : `Danh sách học viên (${rows.length})` },
+                        { k: "phieu", icon: <FaFileInvoiceDollar />, label: `Phiếu thu đã thu (${dsPhieu.length})` },
+                      ].map((t) => (
+                        <button key={t.k} type="button" onClick={() => setView(t.k)}
+                          className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-[15.5px] font-bold transition"
+                          style={view === t.k ? { background: "#fff", color: C.sidebar } : { color: "#fff", background: "rgba(255,255,255,0.12)" }}>
+                          {t.icon} {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    {view === "hv" && <Input allowClear prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} placeholder="Tìm theo họ tên, CCCD, mã hồ sơ..."
+                      value={search} onChange={(e) => setSearch(e.target.value)} className="!h-9 !rounded-lg" style={{ width: 300 }} />}
                   </div>
-                  <Dropdown trigger={["click"]} menu={{ selectable: true, selectedKeys: [loc], items: LOC.map((l) => ({ key: l.key, label: l.label })), onClick: (e) => setLoc(e.key) }}>
+                  {view === "hv" && <Dropdown trigger={["click"]} menu={{ selectable: true, selectedKeys: [loc], items: LOC.map((l) => ({ key: l.key, label: l.label })), onClick: (e) => setLoc(e.key) }}>
                     <button type="button" className="flex h-[52px] items-center gap-2.5 rounded-xl border bg-white px-4 text-[15px] font-bold transition hover:border-blue-400"
                       style={{ borderColor: C.border, color: C.sidebar }}>
-                      <FaFilter /> {loc === "tat_ca" ? "Lọc" : LOC.find((l) => l.key === loc).label} <FaChevronDown className="text-[12px]" />
+                      <FaFilter /> {LOC.find((l) => l.key === loc).label} <FaChevronDown className="text-[12px]" />
                     </button>
-                  </Dropdown>
+                  </Dropdown>}
                 </div>
+                {view === "phieu" ? (
+                  <div className="p-3">
+                    <Table rowKey="so_phieu" size="small" dataSource={dsPhieu} loading={isFetching} scroll={{ x: 760 }}
+                      pagination={dsPhieu.length > 10 ? { pageSize: 10, size: "small", showSizeChanger: false } : false}
+                      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Đợt này chưa có phiếu thu" /> }}
+                      columns={[
+                        { title: "STT", width: 56, align: "center", render: (_, __, i) => i + 1 },
+                        { title: "Số phiếu", dataIndex: "so_phieu", width: 140, render: (v) => <b style={{ color: C.title }}>{v}</b> },
+                        { title: "Thời gian thu", dataIndex: "created_at", width: 160, render: (v) => <span className="whitespace-nowrap">{fmtGio(v)}</span> },
+                        { title: "Người thu", dataIndex: "nguoi_thu", width: 170, ellipsis: true, render: (v) => v || "—" },
+                        { title: "Học viên", width: 220, ellipsis: { showTitle: false },
+                          render: (_, p) => (
+                            <Tooltip title={p.ho_so.map((h) => `${h.ho_ten} (${h.ma_ho_so})`).join(", ")}>
+                              <span>{p.ho_so.length} HV — {p.ho_so.map((h) => h.ho_ten).join(", ")}</span>
+                            </Tooltip>
+                          ) },
+                        { title: "Số tiền", dataIndex: "so_tien", width: 130, align: "right", render: (v) => <b className="whitespace-nowrap" style={{ color: C.success }}>{fmtTien(v)}</b> },
+                        { title: "", width: 70, align: "center",
+                          render: (_, p) => (
+                            <Tooltip title="In phiếu thu">
+                              <button type="button" onClick={() => inHtml(phieuThuDotNhieuHtml([{ phieu: p, dot: dotCua(p.ho_so[0]) }]))}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-white transition hover:brightness-110"
+                                style={{ background: C.primary, color: "#fff" }}><FaPrint /></button>
+                            </Tooltip>
+                          ) },
+                      ]}
+                      summary={() => dsPhieu.length > 0 && (
+                        <Table.Summary.Row>
+                          <Table.Summary.Cell index={0} colSpan={5} align="right"><b>Tổng đã thu</b></Table.Summary.Cell>
+                          <Table.Summary.Cell index={1} align="right"><b style={{ color: C.success }}>{fmtTien(dsPhieu.reduce((t, p) => t + p.so_tien, 0))}</b></Table.Summary.Cell>
+                          <Table.Summary.Cell index={2} />
+                        </Table.Summary.Row>
+                      )} />
+                  </div>
+                ) : (
                 <div className="p-3">
                   <Table rowKey="id" size="small" columns={columns} dataSource={rowsTrang} loading={isFetching} pagination={false}
+                    locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={loc === "cho_duyet" ? "Đã duyệt hết học viên trong đợt — xem tab “Phiếu thu đã thu”" : "Không có học viên"} /> }}
                     scroll={{ x: 780 }}
                     rowSelection={{ selectedRowKeys: checked, onChange: (keys) => {
                       // giữ lựa chọn của các trang khác
@@ -380,7 +563,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                       setChecked((cu) => [...cu.filter((id) => !trangIds.includes(id)), ...keys]);
                     }, columnWidth: 48 }}
                     onRow={(r) => ({ onClick: () => setSelectedId(r.id), className: "cursor-pointer" })}
-                    rowClassName={(r) => (r.id === selectedId ? "[&>td]:!bg-[#EAF3FF]" : "")}
+                    rowClassName={(r) => (r.id === selectedId ? "[&>td]:!bg-[#EAF3FF]" : r.bo_hoc ? "[&>td]:!bg-red-50" : "")}
                     components={{
                       header: {
                         cell: (props) => <th {...props} style={{ ...props.style, background: "#fff", color: C.title, fontWeight: 700, fontSize: 15, whiteSpace: "nowrap", borderBottom: `1px solid ${C.border}` }} />,
@@ -403,6 +586,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                     </div>
                   </div>
                 </div>
+                )}
               </div>
 
               <div className="self-start overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
@@ -416,13 +600,21 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
             {/* Thao tác */}
             <div className="flex flex-wrap items-center gap-3">
               <NutVien icon={<FaDownload />} disabled={!all.length} onClick={xuatExcel}>Xuất Excel</NutVien>
-              <NutVien icon={<FaRegFileLines />} disabled={!ct} onClick={() => setXemDot(true)}>Xem chi tiết đợt gửi</NutVien>
+              <NutVien icon={<FaRegFileLines />} disabled={!ct || dotId === TAT_CA} onClick={() => setXemDot(true)}>Xem chi tiết đợt gửi</NutVien>
               <div className="ml-auto flex flex-wrap gap-3">
                 <Tooltip title={chonDaDuyet.length ? `In lại phiếu của ${chonDaDuyet.length} học viên đã duyệt đang chọn` : "In lại phiếu thu của mọi học viên đã duyệt trong đợt"}>
                   <span>
                     <NutVien icon={<FaPrint />} disabled={!ct?.da_duyet} onClick={inLai}>In phiếu thu (đã duyệt)</NutVien>
                   </span>
                 </Tooltip>
+                {all.some((r) => r.bao_bo_hoc) && (
+                  <button type="button" disabled={!chonBoHoc.length || saving} onClick={duyetBoHoc}
+                    className="flex h-12 items-center gap-3 rounded-xl px-6 text-[17px] font-bold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
+                    style={{ background: "linear-gradient(180deg, #f05252, #c81e1e)", color: "#fff", boxShadow: "0 6px 16px rgba(200,30,30,0.3)" }}>
+                    <FaUserSlash className="text-[20px]" />
+                    Duyệt bỏ học{chonBoHoc.length ? ` (${chonBoHoc.length})` : ""}
+                  </button>
+                )}
                 <button type="button" disabled={!chonChoDuyet.length || saving} onClick={duyet}
                   className="flex h-12 items-center gap-3 rounded-xl px-7 text-[17px] font-bold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
                   style={{ background: "linear-gradient(180deg, #2fc46c, #148a3f)", color: "#fff", boxShadow: "0 6px 16px rgba(22,163,74,0.35)" }}>

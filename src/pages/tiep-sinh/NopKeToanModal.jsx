@@ -148,11 +148,13 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
     { title: "Loại hình", dataIndex: "loai_hinh", width: 160, ellipsis: { showTitle: true } },
     { title: "Đầu mối", dataIndex: "dau_moi", width: 170, ellipsis: { showTitle: true } },
     { title: "Hạng", dataIndex: "hang", width: 56, align: "center" },
-    { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v) => (v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
+    { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v, r) => (r.da_gui_truoc ? <Tooltip title="Học phí đã gửi kế toán ở đợt trước — lần này chỉ báo bỏ học"><span className="whitespace-nowrap text-slate-400">Đã gửi trước</span></Tooltip> : v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
     {
       title: "Trạng thái", width: 120, align: "center",
       render: (_, r) =>
-        r.hop_le ? (
+        r.bo_hoc ? (
+          <span className="rounded-full bg-red-100 px-3 py-0.5 text-[13px] font-semibold text-red-600">Bỏ học</span>
+        ) : r.hop_le ? (
           <span className="rounded-full bg-green-100 px-3 py-0.5 text-[13px] font-semibold text-green-700">Đầy đủ</span>
         ) : (
           <Tooltip title={r.ly_do}>
@@ -164,6 +166,8 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
           </Tooltip>
         ),
     },
+    { title: "Ghi chú", width: 200, ellipsis: { showTitle: true },
+      render: (_, r) => (r.bo_hoc ? <span className="font-semibold text-red-600">{`Bỏ học${r.ly_do_bo_hoc ? `-${r.ly_do_bo_hoc}` : ""}`}</span> : null) },
   ];
 
   return (
@@ -232,9 +236,9 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
             </div>
             <div className="p-3">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={isFetching} pagination={false}
-                scroll={{ x: 1270, y: "calc(100vh - 560px)" }}
-                // cần bổ sung / chưa có giá -> nền cam; chưa duyệt -> nền đỏ nhạt (kể cả khi đang tích chọn)
-                rowClassName={(r) => (r.hop_le ? "" : !r.da_duyet
+                scroll={{ x: 1470, y: "calc(100vh - 560px)" }}
+                // bỏ học -> nền đỏ; cần bổ sung / chưa có giá -> nền cam; chưa duyệt -> nền đỏ nhạt (kể cả khi đang tích chọn)
+                rowClassName={(r) => (r.bo_hoc ? "[&>td]:!bg-red-100 hover:[&>td]:!bg-red-200" : r.hop_le ? "" : !r.da_duyet
                   ? "[&>td]:!bg-red-50 hover:[&>td]:!bg-red-100"
                   : "[&>td]:!bg-orange-100 hover:[&>td]:!bg-orange-200")}
                 locale={{ emptyText: daGui ? "Đã gửi xong — không còn hồ sơ chờ gửi trong khoảng này" : "Không có hồ sơ đã thu tiền chưa gửi kế toán" }}

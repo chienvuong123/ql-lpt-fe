@@ -19,6 +19,7 @@ export const taoHoSo = (body) => unwrap(api.post("/ho-so", body));
 export const capNhatHoSo = (id, body) => unwrap(api.put(`/ho-so/${id}`, body));
 export const xoaHoSo = (id) => unwrap(api.delete(`/ho-so/${id}`));
 export const capNhatAnhHoSo = (id, anh) => unwrap(api.put(`/ho-so/${id}/anh`, { anh }));
+export const anHangDoiHoSo = (id, an = true) => unwrap(api.post(`/ho-so/${id}/an-hang-doi`, { an }));
 /** body.xac_nhan = true: duyệt có điều kiện khi hồ sơ còn thiếu/sai (vào mục "Cần bổ sung") */
 export const duyetHoSo = (id, body = {}) => unwrap(api.post(`/ho-so/${id}/duyet`, body));
 export const traBoSungHoSo = (id, ly_do) => unwrap(api.post(`/ho-so/${id}/tra-bo-sung`, { ly_do }));
@@ -70,6 +71,7 @@ export const ktChietKhau = (id, body) => unwrap(api.put(`/ke-toan/ho-so/${id}/ch
 export const getKtDot = () => unwrap(api.get("/ke-toan/dot"));
 export const getKtChiTietDot = (id) => unwrap(api.get(`/ke-toan/dot/${id}`));
 export const ktDuyetDot = (id, ids) => unwrap(api.post(`/ke-toan/dot/${id}/duyet`, { ids }));
+export const ktDuyetBoHoc = (id, ids, ghi_chu) => unwrap(api.post(`/ke-toan/dot/${id}/duyet-bo-hoc`, { ids, ghi_chu }));
 // Đào tạo — xếp lớp học viên (chỉ HV kế toán đã thu đủ tiền)
 export const getXlDuDieuKien = (params) => unwrap(api.get("/xep-lop/du-dieu-kien", { params }));
 export const getXlLop = (params) => unwrap(api.get("/xep-lop/lop", { params }));

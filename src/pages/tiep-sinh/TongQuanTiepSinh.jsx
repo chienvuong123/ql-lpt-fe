@@ -5,7 +5,7 @@ import {
   EyeOutlined, MoreOutlined, ClockCircleOutlined, SearchOutlined,
   DownloadOutlined, SyncOutlined, DeleteOutlined, EditOutlined, BellOutlined,
   FullscreenOutlined, FullscreenExitOutlined, ArrowRightOutlined, UserOutlined, FileSearchOutlined,
-  SettingOutlined, SendOutlined,
+  SettingOutlined, SendOutlined, EyeInvisibleOutlined,
 } from "@ant-design/icons";
 import {
   FaUsers, FaRegClock, FaExclamationCircle, FaCheckCircle, FaPrint, FaRegCalendarAlt, FaPhoneAlt, FaTrashAlt,
@@ -16,8 +16,9 @@ import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis,
 } from "recharts";
 import dayjs from "dayjs";
+import ChonDauMoi from "./ChonDauMoi";
 import {
-  getThongKeTiepSinh, getDaXoaTiepSinh, getDanhSachHoSo, getChiTietHoSo, getCauHinhTiepSinh, ghiNhanInHoSo, traBoSungHoSo, moLaiHoSo, xoaHoSo, errMsg,
+  getThongKeTiepSinh, getDaXoaTiepSinh, getDanhSachHoSo, getChiTietHoSo, getCauHinhTiepSinh, ghiNhanInHoSo, traBoSungHoSo, moLaiHoSo, xoaHoSo, anHangDoiHoSo, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
@@ -303,6 +304,16 @@ function InfoLine({ icon, label, value }) {
 export default function TongQuanTiepSinh() {
   const now = useNow();
   const qc = useQueryClient();
+  const [xemDaAn, setXemDaAn] = useState(false); // hàng đợi: xem các hồ sơ đã ẩn
+  const anHangDoi = async (q, an) => {
+    try {
+      await anHangDoiHoSo(q.id, an);
+      message.success(an ? `Đã ẩn ${q.ho_ten} khỏi hàng đợi` : `Đã hiện lại ${q.ho_ten}`);
+      qc.invalidateQueries({ queryKey: ["tiep-sinh-thong-ke"] });
+    } catch (e) {
+      message.error(errMsg(e, "Thao tác thất bại"));
+    }
+  };
   const [soNgay, setSoNgay] = useState(7);
   // kỳ số liệu của thẻ thống kê (nhớ theo trình duyệt)
   const [ky, setKyState] = useState(() => {
@@ -323,7 +334,7 @@ export default function TongQuanTiepSinh() {
   };
   const [daXoaOpen, setDaXoaOpen] = useState(false);
   const [nopKtOpen, setNopKtOpen] = useState(false);
-  const [filters, setFilters] = useState({ tu_ngay: dayjs(), den_ngay: dayjs(), trang_thai: undefined, hang: undefined, search: "" });
+  const [filters, setFilters] = useState({ tu_ngay: dayjs(), den_ngay: dayjs(), trang_thai: undefined, hang: undefined, dau_moi: undefined, search: "" });
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
@@ -384,6 +395,7 @@ export default function TongQuanTiepSinh() {
       den_ngay: filters.den_ngay?.format("YYYY-MM-DD"),
       trang_thai: filters.trang_thai,
       hang: filters.hang,
+      dau_moi: filters.dau_moi,
       search: filters.search || undefined,
       ...page,
     }),
@@ -665,25 +677,34 @@ export default function TongQuanTiepSinh() {
 
           <div className="flex flex-col overflow-hidden rounded-2xl bg-white/85 shadow-[0_6px_24px_rgba(23,64,140,0.10)] backdrop-blur">
             <div className="flex shrink-0 items-center justify-between px-4 py-2.5 text-white" style={{ background: `linear-gradient(90deg, #0b2a66, ${TABLE_HEAD})` }}>
-              <span className="flex items-center gap-2.5 text-[16px] font-bold"><FaBolt className="text-amber-400" /> Hàng đợi tiếp nhận</span>
-              <button type="button" className="flex items-center gap-1.5 text-[13px] font-medium hover:underline" onClick={() => setStatusFilter("cho_duyet")}>
-                Xem chi tiết <ArrowRightOutlined />
-              </button>
+              <span className="flex items-center gap-2.5 text-[16px] font-bold"><FaBolt className="text-amber-400" /> {xemDaAn ? "Hồ sơ đã ẩn khỏi hàng đợi" : "Hàng đợi tiếp nhận"}</span>
+              <span className="flex items-center gap-3">
+                {(xemDaAn || tk?.hang_doi_an?.length > 0) && (
+                  <button type="button" className="flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-0.5 text-[13px] font-medium hover:bg-white/25" onClick={() => setXemDaAn((v) => !v)}>
+                    {xemDaAn ? <><ArrowRightOutlined className="rotate-180" /> Quay lại hàng đợi</> : <><EyeInvisibleOutlined /> Đã ẩn ({tk.hang_doi_an.length})</>}
+                  </button>
+                )}
+                <button type="button" className="flex items-center gap-1.5 text-[13px] font-medium hover:underline" onClick={() => setStatusFilter("cho_duyet")}>
+                  Xem chi tiết <ArrowRightOutlined />
+                </button>
+              </span>
             </div>
             <div className="min-h-0 flex-1 overflow-auto p-2">
               {tkLoading && !tk ? (
                 <div className="py-10 text-center"><Spin /></div>
-              ) : !tk?.hang_doi?.length ? (
-                <Empty description="Không có hồ sơ chờ duyệt" image={Empty.PRESENTED_IMAGE_SIMPLE} className="py-6" />
+              ) : !(xemDaAn ? tk?.hang_doi_an : tk?.hang_doi)?.length ? (
+                <Empty description={xemDaAn ? "Không có hồ sơ nào đang ẩn" : "Không có hồ sơ chờ duyệt"} image={Empty.PRESENTED_IMAGE_SIMPLE} className="py-6" />
               ) : (
                 <div className="flex flex-col">
-                  {tk.hang_doi.map((q, i) => (
-                    <button
+                  {(xemDaAn ? tk.hang_doi_an : tk.hang_doi).map((q, i) => (
+                    <div
                       key={q.id}
-                      type="button"
+                      role="button"
+                      tabIndex={0}
                       onClick={() => openPopup(q.id)}
-                      className={`flex items-center gap-4 rounded-xl px-4 py-2 text-left transition hover:bg-blue-50 ${
-                        i === 0 ? "border-2 border-blue-300 bg-blue-50/60 shadow-sm" : "border-b border-slate-100"
+                      onKeyDown={(e) => e.key === "Enter" && openPopup(q.id)}
+                      className={`flex cursor-pointer items-center gap-4 rounded-xl px-4 py-2 text-left transition hover:bg-blue-50 ${
+                        i === 0 && !xemDaAn ? "border-2 border-blue-300 bg-blue-50/60 shadow-sm" : "border-b border-slate-100"
                       }`}
                     >
                       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base ${q.gioi_tinh === "Nữ" ? "bg-pink-100 text-pink-500" : "bg-blue-100 text-blue-600"}`}>
@@ -691,11 +712,20 @@ export default function TongQuanTiepSinh() {
                       </span>
                       <span className="w-12 shrink-0 text-[16px] font-bold" style={{ color: "#2f6fe4" }}>{String(q.so_thu_tu || 0).padStart(4, "0")}</span>
                       <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-slate-800">{q.ho_ten}</span>
+                      <Tooltip title="Đầu mối tuyển sinh">
+                        <span className="max-w-[150px] shrink-0 truncate rounded-full bg-indigo-50 px-2.5 py-0.5 text-[13px] font-medium text-indigo-700">{q.dau_moi || "TT"}</span>
+                      </Tooltip>
                       <span className="flex shrink-0 items-center gap-1.5 text-[14px] tabular-nums text-slate-700">
                         <ClockCircleOutlined /> {fmtWait(now.diff(dayjs(q.thoi_gian_khai), "second"))}
                       </span>
                       <span className="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold text-orange-600" style={{ background: "#ffe9cc" }}>Chờ duyệt</span>
-                    </button>
+                      <Tooltip title={xemDaAn ? "Hiện lại trong hàng đợi" : "Ẩn khỏi hàng đợi (HV làm thủ tục trước, đến sau)"}>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); anHangDoi(q, !xemDaAn); }}
+                          className="flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[13px] font-medium text-slate-600 transition hover:border-blue-400 hover:text-blue-600">
+                          {xemDaAn ? <><EyeOutlined /> Hiện</> : <><EyeInvisibleOutlined /> Ẩn</>}
+                        </button>
+                      </Tooltip>
+                    </div>
                   ))}
                 </div>
               )}
@@ -706,31 +736,35 @@ export default function TongQuanTiepSinh() {
         {/* Danh sách + thông tin nhanh */}
         <div className="grid min-h-[300px] flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
           <Card title="Danh sách hồ sơ học viên" icon={<FaUsers />} className="min-h-0" bodyClassName="flex flex-col px-4 pb-2">
-            <div className="mb-2 flex shrink-0 flex-wrap items-center gap-2">
-              <DatePicker value={filters.tu_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 200 }}
+            <div className="mb-2 flex shrink-0 flex-nowrap items-center gap-1.5 [&>*]:shrink-0">
+              <DatePicker value={filters.tu_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 178 }}
                 prefix={<span className="whitespace-nowrap text-slate-600"><FaRegCalendarAlt className="mr-1 inline" />Từ ngày</span>}
                 suffixIcon={<ArrowRightOutlined className="text-slate-500" />}
                 onChange={(v) => { setFilters((f) => ({ ...f, tu_ngay: v })); resetPage(); }} />
-              <DatePicker value={filters.den_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 205 }}
+              <DatePicker value={filters.den_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 186 }}
                 prefix={<span className="whitespace-nowrap text-slate-600"><FaRegCalendarAlt className="mr-1 inline" />Đến ngày</span>}
                 onChange={(v) => { setFilters((f) => ({ ...f, den_ngay: v })); resetPage(); }} />
-              <Select allowClear placeholder="Tất cả trạng thái" style={{ width: 150 }} value={filters.trang_thai}
+              <Select allowClear placeholder="Tất cả trạng thái" style={{ width: 140 }} value={filters.trang_thai}
                 onChange={(v) => { setFilters((f) => ({ ...f, trang_thai: v })); resetPage(); }}
                 options={LOC_TRANG_THAI}
                 labelRender={(o) => ({ da_in: "Duyệt (đã in)", da_duyet: "Duyệt" })[o.value] || o.label} />
-              <Select allowClear placeholder="Tất cả hạng" style={{ width: 125 }} value={filters.hang}
+              <Select allowClear placeholder="Tất cả hạng" style={{ width: 112 }} value={filters.hang}
                 onChange={(v) => { setFilters((f) => ({ ...f, hang: v })); resetPage(); }}
                 options={HANG_OPTIONS.map((h) => ({ value: h.value, label: `Hạng ${h.value}` }))} />
+              <ChonDauMoi style={{ width: 150 }} value={filters.dau_moi}
+                onChange={(v) => { setFilters((f) => ({ ...f, dau_moi: v })); resetPage(); }} />
               <Input
                 allowClear
                 prefix={<SearchOutlined className="text-slate-400" />}
                 placeholder="Tìm theo tên, CCCD, mã hồ sơ..."
-                className="min-w-[180px] flex-1"
+                className="!min-w-[110px] !shrink flex-1"
                 value={searchText}
                 onChange={(e) => { setSearchText(e.target.value); if (!e.target.value) setFilters((f) => ({ ...f, search: "" })); }}
                 onPressEnter={doSearch}
               />
-              <Button type="primary" icon={<SearchOutlined />} onClick={doSearch} style={{ background: "#1f6ae0" }}>Tìm kiếm</Button>
+              <Tooltip title="Tìm kiếm">
+                <Button type="primary" icon={<SearchOutlined />} onClick={doSearch} style={{ background: "#1f6ae0" }} />
+              </Tooltip>
               <Popover
                 trigger="click"
                 placement="bottomRight"

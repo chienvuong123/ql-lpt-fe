@@ -65,7 +65,7 @@ function useDauMoi() {
  * Ô "Đầu mối tuyển sinh": gõ để chọn tên chuẩn đã ghi nhớ. Để trống = TT.
  * HV tự ghi tên ngắn ("Hiếu") -> hiện gợi ý tên chuẩn để NV bấm chọn.
  */
-function DauMoiInput({ value, onChange }) {
+function DauMoiInput({ value, onChange, disabled }) {
   const list = useDauMoi();
   const q = boDau(value);
   const options = list
@@ -75,9 +75,9 @@ function DauMoiInput({ value, onChange }) {
   const goiY = goiYDauMoi(value, list);
   return (
     <div>
-      <AutoComplete value={value} onChange={onChange} options={options} allowClear className="w-full"
+      <AutoComplete value={value} onChange={onChange} options={options} allowClear={!disabled} disabled={disabled} className="w-full"
         placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
-      {goiY.length > 0 && (
+      {!disabled && goiY.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-orange-600">
           HV ghi “{value}” — chọn tên chuẩn:
           {goiY.map((t) => (
@@ -337,17 +337,17 @@ function StudentCard({ hs }) {
 }
 
 // Khám sức khoẻ: chọn "Tự khám - tự nộp" thì nhập thêm ngày khám
-function KhamSucKhoeFields({ form }) {
+function KhamSucKhoeFields({ form, khoa }) {
   const kham = Form.useWatch("kham_suc_khoe", form);
   const tuKham = kham === KHAM_SK_TU_KHAM;
   return (
     <div className={tuKham ? "grid grid-cols-2 gap-x-3" : ""}>
       <Form.Item name="kham_suc_khoe" label="Khám sức khoẻ">
-        <Select options={KHAM_SK_OPTIONS} placeholder="Chọn hình thức khám" allowClear />
+        <Select options={KHAM_SK_OPTIONS} placeholder="Chọn hình thức khám" allowClear disabled={khoa} />
       </Form.Item>
       {tuKham && (
         <Form.Item name="ngay_kham" label="Ngày khám">
-          <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy"
+          <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" disabled={khoa}
             disabledDate={(d) => d && d.isAfter(dayjs(), "day")} />
         </Form.Item>
       )}
@@ -1030,6 +1030,8 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
 
   const daDuyet = hs?.trang_thai === "da_duyet" || hs?.trang_thai === "da_in";
   const boHoc = hs?.trang_thai === "bo_hoc";
+  // Kế toán đã thu -> khoá CCCD, hạng, khám SK, GPLX ô tô, đầu mối
+  const daThuKt = !!hs?.kt_thu_at;
   const maxStep = !hs ? 0 : daDuyet ? 3 : boHoc ? 1 : 2;
 
   // Nút chính theo bước — bước Chụp ảnh/Duyệt đều là "Duyệt hồ sơ" (như ảnh mẫu)
@@ -1119,6 +1121,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                       </Button>
                       {fromScan && <span className="text-sm text-green-600"><CheckCircleFilled /> Dữ liệu lấy từ CCCD</span>}
                     </div>
+                    {daThuKt && (
+                      <div className="mb-3 flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-3 py-2 text-[13px] text-green-800">
+                        <LockOutlined /> Kế toán đã thu ({fmtDateTime(hs.kt_thu_at)}) — đã khoá CCCD, hạng đăng ký, khám sức khoẻ, GPLX ô tô và đầu mối tuyển sinh.
+                      </div>
+                    )}
                     <Form form={form} layout="vertical" requiredMark
                       className="grid grid-cols-1 gap-x-4 sm:grid-cols-2 [&_.ant-form-item]:!mb-3 [&_.ant-form-item-label>label]:!font-bold [&_.ant-form-item-label>label]:!text-slate-800">
                       <Form.Item name="ho_ten" label="Họ và tên" rules={[{ required: true, message: "Nhập họ tên" }]}>
@@ -1130,7 +1137,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                       </Form.Item>
                       <Form.Item name="cccd" label="Số CCCD"
                         rules={[{ warningOnly: true, validator: (_, v) => (!v || kiemTraSo(v, "cccd").ok ? Promise.resolve() : Promise.reject(new Error(kiemTraSo(v, "cccd").msg))) }]}>
-                        <Input maxLength={20} placeholder="12 chữ số" />
+                        <Input maxLength={20} placeholder="12 chữ số" disabled={daThuKt} />
                       </Form.Item>
                       <div className="grid grid-cols-2 gap-x-3">
                         <Form.Item name="ngay_cap_cccd" label="Ngày cấp">
@@ -1151,18 +1158,18 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         <Input />
                       </Form.Item>
                       <Form.Item name="loai_hinh" label="Hạng đăng ký (loại hình học)" rules={[{ required: true, message: "Chọn loại hình học" }]}>
-                        <Select options={LOAI_HINH_OPTIONS} placeholder="Chọn theo đăng ký của học viên" />
+                        <Select options={LOAI_HINH_OPTIONS} placeholder="Chọn theo đăng ký của học viên" disabled={daThuKt} />
                       </Form.Item>
-                      <KhamSucKhoeFields form={form} />
+                      <KhamSucKhoeFields form={form} khoa={daThuKt} />
                       <div className="grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3">
                         <Form.Item name="gplx_hang" label="Đã có GPLX ô tô (hạng)" extra="Có GPLX ô tô thì được giảm trừ theo bảng giá">
-                          <Select allowClear showSearch options={GPLX_HANG} placeholder="Để trống nếu chưa có" />
+                          <Select allowClear showSearch options={GPLX_HANG} placeholder="Để trống nếu chưa có" disabled={daThuKt} />
                         </Form.Item>
                         <Form.Item name="gplx_so" label="Số GPLX">
-                          <Input maxLength={20} placeholder="12 chữ số trên GPLX" />
+                          <Input maxLength={20} placeholder="12 chữ số trên GPLX" disabled={daThuKt} />
                         </Form.Item>
                         <Form.Item name="gplx_ngay_cap" label="Ngày cấp GPLX">
-                          <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" />
+                          <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" disabled={daThuKt} />
                         </Form.Item>
                       </div>
                       <div className="sm:col-span-2 mb-3">
@@ -1172,7 +1179,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         <Input />
                       </Form.Item>
                       <Form.Item name="dau_moi" label="Đầu mối tuyển sinh" className="!mb-1">
-                        <DauMoiInput />
+                        <DauMoiInput disabled={daThuKt} />
                       </Form.Item>
                       <Form.Item name="ghi_chu" label="Ghi chú" className="sm:col-span-2">
                         <Input.TextArea rows={2} />
@@ -1205,6 +1212,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         {st.label}
                       </div>
                       <div className="text-[12px] text-slate-700">Thời gian khai: {fmtDateTime(hs.thoi_gian_khai)}</div>
+                      {daThuKt && (
+                        <div className="flex items-center gap-1 text-[12.5px] font-bold text-green-700">
+                          <CheckCircleFilled /> Đã thu: {fmtDateTime(hs.kt_thu_at)}
+                        </div>
+                      )}
                       {boHoc && hs.ly_do_bo_hoc && <div className="truncate text-[13px] text-slate-600">Lý do: {hs.ly_do_bo_hoc}</div>}
                       {hs.ly_do_bo_sung && (hs.trang_thai === "can_bo_sung" || hs.can_bo_sung_sau) && (
                         <div className="truncate text-[13px] text-orange-600">Bổ sung: {hs.ly_do_bo_sung}</div>

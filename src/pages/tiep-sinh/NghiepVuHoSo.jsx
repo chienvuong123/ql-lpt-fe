@@ -293,8 +293,8 @@ export function NghiepVuButtons({ hs, className = "" }) {
   const camLy = {
     hoc_phi: daChuyenHocPhi ? "Học phí đã được chuyển trước đó" : hs.khoa_da_vao ? `Đã vào khoá ${hs.khoa_da_vao}` : null,
     // Đã vào lớp đã khai giảng -> khoá (chỉ còn Bỏ học)
-    hang: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
-    kham: hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
+    hang: boHoc ? "Học viên đã bỏ học" : hs.kt_thu_at ? "Kế toán đã thu — không chuyển hạng được" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
+    kham: hs.kt_thu_at ? "Kế toán đã thu — không đổi khám sức khoẻ được" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
     bo_hoc: boHoc ? "Học viên đã bỏ học" : null,
     chiet_khau: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
   };
