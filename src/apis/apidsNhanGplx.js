@@ -43,3 +43,13 @@ export const exportExcelReceiveGplx = async (params = {}) => {
     });
     return response.data;
 };
+
+export const editStudentReceiveGplx = async (id, data) => {
+    const response = await axios.patch(`${baseURL}/ds-nhan-gplx/${id}`, data);
+    return response.data;
+};
+
+export const deleteStudentsReceiveGplx = async (ids) => {
+    const response = await axios.post(`${baseURL}/ds-nhan-gplx/bulk-delete`, { ids });
+    return response.data;
+};

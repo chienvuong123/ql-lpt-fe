@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useRef } from "react";
-import { Table, Input, Button, Card, Row, Col, Space, Typography, Checkbox, message, Modal, DatePicker, Select } from "antd";
-import { SearchOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined } from "@ant-design/icons";
+import { Table, Input, Button, Card, Row, Col, Space, Typography, Checkbox, message, Modal, DatePicker, Select, Form, Tooltip } from "antd";
+import { SearchOutlined, ReloadOutlined, UploadOutlined, DownloadOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import dayjs from "dayjs";
 import {
@@ -9,7 +9,9 @@ import {
     bulkUpdateStudentReceiveGplx,
     importExcelReceiveGplx,
     getListDates,
-    exportExcelReceiveGplx
+    exportExcelReceiveGplx,
+    editStudentReceiveGplx,
+    deleteStudentsReceiveGplx,
 } from "../../apis/apidsNhanGplx";
 import { usePermission } from "../../util/permission";
 
@@ -125,6 +127,69 @@ const DSKyNhanHoSoVaGPLX = () => {
             message.error(err?.response?.data?.message || "Có lỗi xảy ra khi cập nhật hàng loạt!");
         },
     });
+
+    // Sửa / xoá
+    const [editing, setEditing] = useState(null);
+    const [savingEdit, setSavingEdit] = useState(false);
+    const [deleting, setDeleting] = useState(false);
+    const [editForm] = Form.useForm();
+
+    const lamMoiDs = () => {
+        queryClient.invalidateQueries(["listStudentsReceiveGplx"]);
+        queryClient.invalidateQueries(["listDates"]);
+    };
+
+    const moSua = (record) => {
+        setEditing(record);
+        editForm.setFieldsValue({
+            ho_ten: record.ho_ten,
+            ngay_sinh: record.ngay_sinh,
+            so_gplx: record.so_gplx,
+            dia_chi: record.dia_chi,
+            ngay_thi: record.ngay_thi && dayjs(record.ngay_thi, "DD/MM/YYYY", true).isValid() ? dayjs(record.ngay_thi, "DD/MM/YYYY") : null,
+            ghi_chu: record.ghi_chu,
+            da_nhan: !!record.da_nhan,
+        });
+    };
+
+    const luuSua = async () => {
+        const v = await editForm.validateFields();
+        setSavingEdit(true);
+        try {
+            const res = await editStudentReceiveGplx(editing.id, { ...v, ngay_thi: v.ngay_thi ? v.ngay_thi.format("DD/MM/YYYY") : "" });
+            message.success(res?.message || "Cập nhật thông tin thành công!");
+            setEditing(null);
+            lamMoiDs();
+        } catch (err) {
+            message.error(err?.response?.data?.message || "Có lỗi xảy ra khi cập nhật!");
+        } finally {
+            setSavingEdit(false);
+        }
+    };
+
+    const xoa = (ids, ten) => {
+        if (!canEdit || !ids.length) return;
+        Modal.confirm({
+            title: ids.length === 1 ? `Xoá học viên ${ten || ""}?` : `Xoá ${ids.length} học viên đã chọn?`,
+            content: "Dữ liệu đã xoá không khôi phục được.",
+            okText: "Xoá",
+            okButtonProps: { danger: true },
+            cancelText: "Huỷ",
+            onOk: async () => {
+                setDeleting(true);
+                try {
+                    const res = await deleteStudentsReceiveGplx(ids);
+                    message.success(res?.message || "Đã xoá!");
+                    setSelectedRowKeys((keys) => keys.filter((k) => !ids.includes(k)));
+                    lamMoiDs();
+                } catch (err) {
+                    message.error(err?.response?.data?.message || "Có lỗi xảy ra khi xoá!");
+                } finally {
+                    setDeleting(false);
+                }
+            },
+        });
+    };
 
     const handleSearch = () => {
         setAppliedSearch(searchText);
@@ -350,6 +415,25 @@ const DSKyNhanHoSoVaGPLX = () => {
                 />
             ),
         },
+        {
+            title: "Thao tác",
+            key: "thao_tac",
+            align: "center",
+            width: 100,
+            fixed: "right",
+            render: (_, record) => (
+                <Space size={4}>
+                    <Tooltip title="Sửa">
+                        <Button size="small" type="text" icon={<EditOutlined className="text-blue-600" />} disabled={!canEdit}
+                            onClick={() => moSua(record)} />
+                    </Tooltip>
+                    <Tooltip title="Xoá">
+                        <Button size="small" type="text" danger icon={<DeleteOutlined />} disabled={!canEdit || deleting}
+                            onClick={() => xoa([record.id], record.ho_ten)} />
+                    </Tooltip>
+                </Space>
+            ),
+        },
     ];
 
     return (
@@ -507,6 +591,16 @@ const DSKyNhanHoSoVaGPLX = () => {
                             Đánh dấu chưa nhận
                         </Button>
                         <Button
+                            danger
+                            size="small"
+                            icon={<DeleteOutlined />}
+                            onClick={() => xoa(selectedRowKeys)}
+                            loading={deleting}
+                            disabled={!canEdit || isBulkUpdating}
+                        >
+                            Xoá
+                        </Button>
+                        <Button
                             size="small"
                             onClick={() => setSelectedRowKeys([])}
                             disabled={isBulkUpdating || !canEdit}
@@ -580,6 +674,49 @@ const DSKyNhanHoSoVaGPLX = () => {
                         />
                     </div>
                 </div>
+            </Modal>
+
+            {/* Sửa thông tin */}
+            <Modal
+                title="Sửa thông tin ký nhận GPLX"
+                open={!!editing}
+                onCancel={() => setEditing(null)}
+                onOk={luuSua}
+                confirmLoading={savingEdit}
+                okText="Lưu"
+                cancelText="Hủy"
+                destroyOnHidden
+            >
+                <Form form={editForm} layout="vertical" className="!mt-4">
+                    <Form.Item name="ho_ten" label="Tên học viên" rules={[{ required: true, whitespace: true, message: "Vui lòng nhập tên học viên" }]}>
+                        <Input />
+                    </Form.Item>
+                    <Row gutter={12}>
+                        <Col span={12}>
+                            <Form.Item name="ngay_sinh" label="Ngày sinh">
+                                <Input placeholder="dd/mm/yyyy" />
+                            </Form.Item>
+                        </Col>
+                        <Col span={12}>
+                            <Form.Item name="ngay_thi" label="Ngày thi">
+                                <DatePicker className="w-full" format="DD/MM/YYYY" placeholder="Chọn ngày thi" />
+                            </Form.Item>
+                        </Col>
+                    </Row>
+                    <Form.Item name="so_gplx" label="Số GPLX">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item name="dia_chi" label="Địa chỉ">
+                        <Input />
+                    </Form.Item>
+                    <Form.Item name="ghi_chu" label="Ghi chú">
+                        <Input.TextArea rows={2} />
+                    </Form.Item>
+                    <Form.Item name="da_nhan" valuePropName="checked" className="!mb-0">
+                        <Checkbox>Đã nhận</Checkbox>
+                    </Form.Item>
+                </Form>
+                {editing?.dau_moi && <div className="mt-2 text-xs text-gray-500">Đầu mối: <b>{editing.dau_moi}</b> (lấy tự động từ dữ liệu tuyển sinh)</div>}
             </Modal>
 
             {/* Import Excel Modal */}

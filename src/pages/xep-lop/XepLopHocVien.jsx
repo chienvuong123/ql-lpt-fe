@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dropdown, Empty, Input, Modal, Pagination, Progress, Select, Spin, Table, Tooltip, message } from "antd";
+import { Checkbox, Dropdown, Empty, Input, Modal, Pagination, Popover, Progress, Select, Spin, Table, Tooltip, message } from "antd";
 import {
   FaHouse, FaRegCalendarDays, FaUsers, FaUserGroup, FaPlus, FaMagnifyingGlass, FaArrowsRotate, FaCircleCheck,
   FaGraduationCap, FaTrashCan, FaLocationDot, FaQrcode, FaRightLeft, FaPrint, FaRotateLeft, FaCheck, FaCircleInfo,
-  FaEllipsisVertical, FaPen, FaXmark, FaAnglesLeft, FaAnglesRight, FaBookOpen, FaLayerGroup, FaCarSide,
+  FaEllipsisVertical, FaPen, FaXmark, FaAnglesLeft, FaAnglesRight, FaBookOpen, FaLayerGroup, FaCarSide, FaGear,
 } from "react-icons/fa6";
 import { getXlDuDieuKien, getXlLop, getXlChiTietLop, xlThemVaoLop, xlBoKhoiLop, xlVaoKhoa, xlXoaLop, errMsg } from "../../apis/apiTiepSinh";
-import { WEEKDAYS, fmtDate, useNow } from "../tiep-sinh/tiepSinhShared";
+import { WEEKDAYS, fmtDate, fmtDateTime, useNow } from "../tiep-sinh/tiepSinhShared";
 import { inHtml } from "../ke-toan/phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
 import LopModal from "./LopModal";
@@ -15,6 +15,9 @@ import QuetQrModal from "./QuetQrModal";
 import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml } from "./xepLopShared";
 
 const CARD = "rounded-[18px] border bg-white";
+// Cột ẩn/hiện của bảng "đủ điều kiện" (lưu theo máy)
+const COT_AN_KEY = "xep-lop-cot-an-v1";
+const COT_AN_MAC_DINH = ["loai_hinh", "khoa_hoc", "co_so", "thoi_gian_khai", "ngay_du_dk", "kt_nguoi_duyet", "nguoi_tiep_nhan"];
 const cardStyle = { borderColor: C.border, boxShadow: SHADOW };
 
 function Nut({ icon, title, sub, style, onClick, disabled, className = "" }) {
@@ -73,13 +76,26 @@ export default function XepLopHocVien() {
   const now = useNow();
   const [lopId, setLopId] = useState(null);
   const [searchText, setSearchText] = useState("");
-  const [loc, setLoc] = useState({ search: "", co_so: undefined, hang: undefined, dau_moi: undefined });
+  const [loc, setLoc] = useState({ search: "", co_so: undefined, hang: undefined, dau_moi: undefined, cu_den_moi: localStorage.getItem("xep-lop-cu-den-moi") === "1" || undefined });
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
   const [lopModal, setLopModal] = useState({ open: false, lop: null });
   const [qrOpen, setQrOpen] = useState(false);
   const [maQuet, setMaQuet] = useState(null); // mã quét được ngay trên trang (máy quét cầm tay)
   const [saving, setSaving] = useState(false);
+  const [cotAn, setCotAn] = useState(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(COT_AN_KEY));
+      return Array.isArray(v) ? v : COT_AN_MAC_DINH;
+    } catch {
+      return COT_AN_MAC_DINH;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(COT_AN_KEY, JSON.stringify(cotAn));
+    } catch { /* bỏ qua */ }
+  }, [cotAn]);
 
   // Lớp dự kiến
   const { data: lopRes, isLoading: lopLoading } = useQuery({ queryKey: ["xl-lop"], queryFn: () => getXlLop(), staleTime: 0 });
@@ -151,6 +167,7 @@ export default function XepLopHocVien() {
     qc.invalidateQueries({ queryKey: ["xl-du-dk"] });
   };
   const doiLoc = (k, v) => {
+    if (k === "cu_den_moi") localStorage.setItem("xep-lop-cu-den-moi", v ? "1" : "0");
     setLoc((l) => ({ ...l, [k]: v }));
     setPage((p) => ({ ...p, page: 1 }));
   };
@@ -228,22 +245,38 @@ export default function XepLopHocVien() {
     });
   };
 
-  const columns = [
-    { title: "STT", width: 52, align: "center", render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
-    { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
-    { title: "Họ và tên", dataIndex: "ho_ten", width: 160, ellipsis: true },
-    { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 100, align: "center", render: (v) => fmtDate(v) },
-    { title: "CCCD/CMND", dataIndex: "cccd", width: 125 },
-    { title: "SĐT", dataIndex: "dien_thoai", width: 110 },
-    { title: "Địa chỉ", dataIndex: "dia_chi", width: 150, ellipsis: true },
-    { title: "Hạng", dataIndex: "hang", width: 60, align: "center" },
-    { title: "Đầu mối", dataIndex: "dau_moi", width: 110, ellipsis: true },
-    { title: "Ngày nộp hồ sơ", dataIndex: "ngay_nop", width: 130, align: "center", render: (v) => fmtDate(v) },
+  // Cùng kiểu bảng Kế toán / Tiếp sinh: cột không "always" bật/tắt được
+  const nowrap = (v) => <span className="whitespace-nowrap">{v || "—"}</span>;
+  const COT = [
+    { key: "stt", title: "STT", width: 52, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
+    { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
+    { key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true },
+    { key: "ngay_sinh", title: "Ngày sinh", width: 100, align: "center", render: (v) => nowrap(fmtDate(v)) },
+    { key: "cccd", title: "CCCD/CMND", width: 125 },
+    { key: "dien_thoai", title: "SĐT", width: 110, render: nowrap },
+    { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
+    { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
+    { key: "khoa_hoc", title: "Khoá học", width: 170, ellipsis: { showTitle: true } },
+    { key: "hang", title: "Hạng", width: 62, align: "center" },
+    { key: "dau_moi", title: "Đầu mối", width: 150, ellipsis: { showTitle: true } },
+    { key: "co_so", title: "Cơ sở", width: 120, ellipsis: { showTitle: true } },
+    { key: "thoi_gian_khai", title: "Thời gian khai", width: 140, render: (v) => nowrap(fmtDateTime(v)) },
+    { key: "ngay_nop", title: "Ngày nộp hồ sơ", width: 130, align: "center", render: (v) => nowrap(fmtDate(v)) },
+    { key: "ngay_du_dk", title: "Ngày đóng đủ HP", width: 140, render: (v) => nowrap(fmtDateTime(v)) },
+    { key: "kt_nguoi_duyet", title: "Kế toán duyệt", width: 150, ellipsis: { showTitle: true } },
+    { key: "nguoi_tiep_nhan", title: "Người tiếp nhận", width: 150, ellipsis: { showTitle: true } },
     {
-      title: "Trạng thái", width: 90, align: "center", fixed: "right",
-      render: () => <span className="whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-bold" style={{ background: "#DCF5E5", color: C.success }}>Đủ ĐK</span>,
+      key: "trang_thai", title: "Trạng thái", width: 110, align: "center",
+      render: () => (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#DCF5E5", color: C.success }}>
+          <FaCircleCheck /> Đủ ĐK
+        </span>
+      ),
     },
   ];
+  const columns = COT.filter((c) => c.always || !cotAn.includes(c.key))
+    .map((c) => ({ ...c, always: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key }));
+  const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
 
@@ -301,6 +334,11 @@ export default function XepLopHocVien() {
               options={boLoc.hang.map((v) => ({ value: v, label: `Hạng ${v}` }))} />
             <Select allowClear showSearch placeholder="Tất cả đầu mối" value={loc.dau_moi} onChange={(v) => doiLoc("dau_moi", v)} className="!h-10 w-[160px]"
               options={boLoc.dau_moi.map((v) => ({ value: v, label: v }))} />
+            <label className="flex h-10 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-lg border bg-white px-3 text-[14px] font-semibold transition hover:border-blue-400"
+              style={{ borderColor: loc.cu_den_moi ? C.primary : C.border, color: C.sidebar }}>
+              <Checkbox checked={!!loc.cu_den_moi} onChange={(e) => doiLoc("cu_den_moi", e.target.checked || undefined)} />
+              Cũ đến mới
+            </label>
             <button type="button" onClick={lamMoi}
               className="flex h-10 items-center gap-2 rounded-lg border bg-white px-3.5 text-[14px] font-semibold transition hover:border-blue-400"
               style={{ borderColor: C.border, color: C.sidebar }}>
@@ -314,11 +352,30 @@ export default function XepLopHocVien() {
               <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold" style={{ color: C.success }}>
                 <FaCircleCheck /> Đã đóng đủ học phí
               </span>
+              <Popover trigger="click" placement="bottomRight" title="Hiển thị cột"
+                content={(
+                  <div className="flex w-48 flex-col gap-1">
+                    {COT.filter((c) => !c.always).map((c) => (
+                      <Checkbox key={c.key} checked={!cotAn.includes(c.key)}
+                        onChange={(e) => setCotAn((a) => (e.target.checked ? a.filter((k) => k !== c.key) : [...a, c.key]))}>
+                        {c.title}
+                      </Checkbox>
+                    ))}
+                    <button type="button" className="mt-1 text-left text-[13px] font-semibold disabled:opacity-40" style={{ color: C.primary }}
+                      disabled={!cotAn.length} onClick={() => setCotAn([])}>Hiện tất cả</button>
+                  </div>
+                )}>
+                <button type="button"
+                  className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-3 py-1 text-[13px] font-bold transition hover:brightness-95"
+                  style={{ color: C.primary }}>
+                  <FaGear /> Cột{cotAn.length ? ` (ẩn ${cotAn.length})` : ""}
+                </button>
+              </Popover>
             </div>
             <div className="flex min-h-0 flex-1 flex-col p-3">
               <div ref={bangRef} className="min-h-0 flex-1">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} pagination={false}
-                loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: 1240, y: Math.max(100, caoBang - 58) }}
+                loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: tableWidth, y: Math.max(100, caoBang - 58) }}
                 rowSelection={{
                   selectedRowKeys: checked, columnWidth: 44, fixed: true,
                   onChange: (keys) => {

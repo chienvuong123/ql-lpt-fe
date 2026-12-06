@@ -240,11 +240,16 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
     }
     return [...nhom.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }, [all]);
-  // Đổi đợt: còn HV chờ duyệt -> danh sách chờ duyệt; duyệt xong hết -> danh mục phiếu thu
+  // Học viên bỏ học kế toán đã duyệt (lưu lại như phiếu thu)
+  const dsBoHoc = useMemo(
+    () => all.filter((r) => r.kt_bo_hoc_at).sort((a, b) => String(b.kt_bo_hoc_at).localeCompare(String(a.kt_bo_hoc_at))),
+    [all],
+  );
+  // Đổi đợt: còn HV chờ duyệt -> danh sách chờ duyệt; duyệt xong hết -> danh mục phiếu thu (hoặc bỏ học)
   const ctDotId = ct?.dot?.id;
   const ctCho = ct?.cho_duyet;
   useEffect(() => {
-    if (ctDotId) setView(ctCho ? "hv" : "phieu");
+    if (ctDotId) setView(ctCho ? "hv" : !dsPhieu.length && dsBoHoc.length ? "bo_hoc" : "phieu");
   }, [ctDotId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mặc định tick các học viên chờ duyệt
@@ -382,9 +387,13 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
       "Học phí theo bảng giá": r.gia_goc ?? "",
       "Giảm trừ": r.giam_tru || 0,
       "Phải thu": r.so_tien ?? "",
-      "Trạng thái": r.kt_duyet_at ? "Đã duyệt" : "Chờ duyệt",
-      "Thời gian duyệt": r.kt_duyet_at ? dayjs(r.kt_duyet_at).format("HH:mm DD/MM/YYYY") : "",
+      "Trạng thái": r.kt_bo_hoc_at ? "Đã duyệt bỏ học" : r.bao_bo_hoc ? "Bỏ học - chờ duyệt" : r.kt_duyet_at ? "Đã duyệt" : "Chờ duyệt",
+      "Thời gian duyệt": r.kt_bo_hoc_at || r.kt_duyet_at ? dayjs(r.kt_bo_hoc_at || r.kt_duyet_at).format("HH:mm DD/MM/YYYY") : "",
       "Số phiếu thu": (r.phieu_thu || []).map((p) => p.so_phieu).join(", "),
+      "Lý do bỏ học": r.bo_hoc ? r.ly_do_bo_hoc || "" : "",
+      "Số tiền trước bỏ học": r.bo_hoc ? r.bo_hoc_so_tien_cu ?? "" : "",
+      "Người duyệt bỏ học": r.kt_bo_hoc_nguoi || "",
+      "Ghi chú KT": r.kt_bo_hoc_ghi_chu || "",
     }));
     const ws = XLSX.utils.json_to_sheet(data);
     ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
@@ -501,6 +510,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                       {[
                         { k: "hv", icon: <FaClipboardList />, label: loc === "cho_duyet" ? `Chờ duyệt (${ct?.cho_duyet ?? 0})` : `Danh sách học viên (${rows.length})` },
                         { k: "phieu", icon: <FaFileInvoiceDollar />, label: `Phiếu thu đã thu (${dsPhieu.length})` },
+                        ...(dsBoHoc.length || view === "bo_hoc" ? [{ k: "bo_hoc", icon: <FaUserSlash />, label: `Bỏ học đã duyệt (${dsBoHoc.length})` }] : []),
                       ].map((t) => (
                         <button key={t.k} type="button" onClick={() => setView(t.k)}
                           className="flex items-center gap-2 rounded-lg px-3 py-1.5 text-[15.5px] font-bold transition"
@@ -519,7 +529,33 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                     </button>
                   </Dropdown>}
                 </div>
-                {view === "phieu" ? (
+                {view === "bo_hoc" ? (
+                  <div className="p-3">
+                    <Table rowKey="id" size="small" dataSource={dsBoHoc} loading={isFetching} scroll={{ x: 1150 }}
+                      pagination={dsBoHoc.length > 10 ? { pageSize: 10, size: "small", showSizeChanger: false } : false}
+                      locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Đợt này chưa có học viên bỏ học được duyệt" /> }}
+                      onRow={(r) => ({ onClick: () => setSelectedId(r.id), className: "cursor-pointer" })}
+                      rowClassName={(r) => (r.id === selectedId ? "[&>td]:!bg-[#EAF3FF]" : "[&>td]:!bg-red-50")}
+                      columns={[
+                        { title: "STT", width: 56, align: "center", render: (_, __, i) => i + 1 },
+                        ...(dotId === TAT_CA ? [{ title: "Đợt gửi", width: 150, render: (_, r) => <span className="whitespace-nowrap text-[13px]">{dotCua(r)?.ma_dot}</span> }] : []),
+                        { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
+                        { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
+                        { title: "Lý do bỏ học", dataIndex: "ly_do_bo_hoc", width: 200, ellipsis: true, render: (v) => <span className="text-red-600">{v || "—"}</span> },
+                        { title: "Số tiền trước đó", dataIndex: "bo_hoc_so_tien_cu", width: 140, align: "right", render: (v) => <b className="whitespace-nowrap text-red-600">{fmtTien(v || 0)}</b> },
+                        { title: "Thời gian duyệt", dataIndex: "kt_bo_hoc_at", width: 160, render: (v) => <span className="whitespace-nowrap">{fmtGio(v)}</span> },
+                        { title: "Người duyệt", dataIndex: "kt_bo_hoc_nguoi", width: 160, ellipsis: true, render: (v) => v || "—" },
+                        { title: "Ghi chú KT", dataIndex: "kt_bo_hoc_ghi_chu", width: 220, ellipsis: true, render: (v) => v || "—" },
+                      ]}
+                      summary={() => dsBoHoc.length > 0 && (
+                        <Table.Summary.Row>
+                          <Table.Summary.Cell index={0} colSpan={dotId === TAT_CA ? 5 : 4} align="right"><b>Tổng số tiền trước đó</b></Table.Summary.Cell>
+                          <Table.Summary.Cell index={1} align="right"><b className="text-red-600">{fmtTien(dsBoHoc.reduce((t, r) => t + (r.bo_hoc_so_tien_cu || 0), 0))}</b></Table.Summary.Cell>
+                          <Table.Summary.Cell index={2} colSpan={3} />
+                        </Table.Summary.Row>
+                      )} />
+                  </div>
+                ) : view === "phieu" ? (
                   <div className="p-3">
                     <Table rowKey="so_phieu" size="small" dataSource={dsPhieu} loading={isFetching} scroll={{ x: 760 }}
                       pagination={dsPhieu.length > 10 ? { pageSize: 10, size: "small", showSizeChanger: false } : false}

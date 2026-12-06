@@ -67,16 +67,19 @@ function useDauMoi() {
  */
 function DauMoiInput({ value, onChange, disabled }) {
   const list = useDauMoi();
-  const q = boDau(value);
+  // Chỉ lọc theo chữ người dùng đang gõ; mở ô (giá trị cũ) -> hiện đủ danh sách để đổi sang người khác
+  const [tim, setTim] = useState(null);
+  const q = boDau(tim ?? "");
   const options = list
     .filter((d) => !q || boDau(d.ten).includes(q))
-    .slice(0, 12)
+    .slice(0, q ? 30 : 200)
     .map((d) => ({ value: d.ten, label: <span className="flex justify-between gap-2"><span>{d.ten}</span>{d.so_lan ? <span className="text-xs text-slate-400">{d.so_lan} lần</span> : null}</span> }));
   const goiY = goiYDauMoi(value, list);
   return (
     <div>
       <AutoComplete value={value} onChange={onChange} options={options} allowClear={!disabled} disabled={disabled} className="w-full"
-        placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
+        onSearch={setTim} onSelect={() => setTim(null)} onFocus={() => setTim(null)} onBlur={() => setTim(null)}
+        listHeight={320} placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
       {!disabled && goiY.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-orange-600">
           HV ghi “{value}” — chọn tên chuẩn:
@@ -1027,6 +1030,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       },
     });
 
+  // Các trường hợp backend không cho xoá hồ sơ
+  const lyDoKhongXoa = !hs ? "" : hs.trang_thai === "da_in" ? "Hồ sơ đã in — không xoá được"
+    : hs.kt_duyet_at || hs.nop_kt_at ? "Hồ sơ đã nộp / đã thu ở kế toán — không xoá được"
+    : hs.tien_duoc_chuyen > 0 ? "Hồ sơ đang nhận tiền chuyển từ HV khác — không xoá được" : "";
+
   const doTraBoSung = async (lyDo) => {
     const row = await run(() => traBoSungHoSo(hs.id, lyDo), "Đã trả hồ sơ yêu cầu bổ sung");
     if (row) setTraOpen(false);
@@ -1096,6 +1104,43 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
           <div className="flex shrink-0 items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-[14px] text-amber-800">
             <LockOutlined /> Học viên đã vào khoá học (khai giảng lúc {dayjs(hs.khai_giang_at).format("HH:mm DD/MM/YYYY")})
             — dữ liệu đã khoá, chỉ xem / in, không sửa được.
+          </div>
+        )}
+
+        {/* Đăng ký trùng CCCD: đi tới bản kia hoặc xoá bản này */}
+        {hs?.ho_so_trung?.length > 0 && (
+          <div className="flex shrink-0 flex-col gap-2">
+            {hs.ho_so_trung.map((t) => (
+              <div key={t.id}
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-orange-200 border-l-4 border-l-orange-500 bg-gradient-to-r from-orange-50 via-white to-white px-3 py-2 shadow-sm">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-orange-100 text-[18px] text-orange-600">
+                  <ExclamationCircleFilled />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[14px] font-bold text-orange-700">
+                    {t.la_ban_cu ? "Đã có thông tin học viên" : "Học viên đã đăng ký thêm bản sau"}
+                    <span className="ml-2 font-normal text-slate-500">trùng CCCD <b className="text-slate-700">{hs.cccd}</b></span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-slate-600">
+                    <span>Mã hồ sơ {t.la_ban_cu ? "cũ" : "mới"}:</span>
+                    <span className="rounded-md bg-blue-50 px-2 py-px font-bold" style={{ color: BLUE_DARK }}>{t.ma_ho_so}</span>
+                    <span className="font-semibold text-slate-800">{t.ho_ten}</span>
+                    {(t.loai_hinh || t.hang) && <><span className="text-slate-300">|</span><span>{t.loai_hinh || `Hạng ${t.hang}`}</span></>}
+                    {t.thoi_gian_khai && <><span className="text-slate-300">|</span><span className="inline-flex items-center gap-1"><FaRegCalendarAlt className="text-slate-400" /> {fmtDateTime(t.thoi_gian_khai)}</span></>}
+                    <StatusTag value={t.trang_thai} size="small" tooltip={false} />
+                    {t.kt_duyet_at && <span className="rounded-full bg-green-50 px-2 py-px text-xs font-semibold text-green-700">KT đã thu</span>}
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button type="primary" className="!h-9 !rounded-lg !px-4 !font-semibold" style={{ background: BLUE }} onClick={() => openHoSo(t.id)}>
+                    {t.la_ban_cu ? "Đi tới bản cũ" : "Đi tới bản mới"}
+                  </Button>
+                  <Tooltip title={lyDoKhongXoa || "Xoá hồ sơ đang mở (bản đăng ký trùng)"}>
+                    <Button danger className="!h-9 !rounded-lg !px-4 !font-semibold" icon={<DeleteOutlined />} onClick={doXoa} disabled={!!lyDoKhongXoa}>Xoá bản ghi</Button>
+                  </Tooltip>
+                </div>
+              </div>
+            ))}
           </div>
         )}
 

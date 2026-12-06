@@ -86,10 +86,10 @@ function Delta({ value, suffix = "%", text }) {
 }
 
 /** Thẻ KPI: ô biểu tượng gradient bóng bên trái, nền nhạt cùng tông, biểu tượng mờ bên phải */
-function StatCard({ icon, label, value, delta, color, tile, bg }) {
+function StatCard({ icon, label, value, delta, color, tile, bg, onClick }) {
   return (
-    <div className="relative flex h-[86px] items-center gap-3 overflow-hidden rounded-2xl border border-white p-1.5 pr-3"
-      style={{ background: bg, boxShadow: SHADOW }}>
+    <div className={`relative flex h-[86px] items-center gap-3 overflow-hidden rounded-2xl border border-white p-1.5 pr-3${onClick ? " cursor-pointer transition hover:brightness-[1.03]" : ""}`}
+      style={{ background: bg, boxShadow: SHADOW }} onClick={onClick}>
       <span className="relative flex h-full w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-xl text-[34px] text-white"
         style={{ background: tile, boxShadow: `inset 0 2px 0 rgba(255,255,255,0.35), 0 8px 16px ${color}40` }}>
         <span className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent" />
@@ -676,15 +676,15 @@ export default function PhongKeToan() {
 
       {/* Thẻ KPI */}
       <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard icon={<FaUsers />} label="Học viên đã duyệt" value={tk.da_duyet_ky ?? 0} color="#1684F5"
+        <StatCard icon={<FaUsers />} label="Chờ thu phí" value={hvChoDuyet} color="#1684F5" onClick={() => setDotOpen(true)}
           bg="linear-gradient(100deg, #DDEBFF 0%, #EEF5FF 65%, #E2EEFF 100%)" tile="linear-gradient(160deg,#4FA3FF,#1684F5 55%,#0A62D6)"
-          delta={<Delta value={tk.pct_da_duyet} text="so với kỳ trước" />} />
-        <StatCard icon={<FaWallet />} label="Chờ thu phí" value={tk.cho_thu_ky ?? 0} color="#FF8B18"
-          bg="linear-gradient(100deg, #FFEBD6 0%, #FFF5EA 65%, #FFE9D2 100%)" tile="linear-gradient(160deg,#FFB05A,#FF8B18 55%,#EC6A00)"
-          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>Cần thu: <b className="text-[14px]" style={{ color: "#EC6A00" }}>{fmtTien(tk.tien_cho_thu_ky ?? 0)}</b></span>} />
+          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>Tiếp sinh gửi, chờ KT duyệt</span>} />
         <StatCard icon={<FaCircleCheck />} label="Đã thu" value={tk.hv_thu_ky ?? 0} color="#16B85B"
           bg="linear-gradient(100deg, #DDF6E7 0%, #EFFBF3 65%, #DCF5E6 100%)" tile="linear-gradient(160deg,#4AD683,#16B85B 55%,#0E9446)"
           delta={<Delta value={tk.pct_hv_thu} text="so với kỳ trước" />} />
+        <StatCard icon={<FaWallet />} label="Chưa thu" value={tk.cho_thu_ky ?? 0} color="#FF8B18"
+          bg="linear-gradient(100deg, #FFEBD6 0%, #FFF5EA 65%, #FFE9D2 100%)" tile="linear-gradient(160deg,#FFB05A,#FF8B18 55%,#EC6A00)"
+          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>Cần thu: <b className="text-[14px]" style={{ color: "#EC6A00" }}>{fmtTien(tk.tien_cho_thu_ky ?? 0)}</b></span>} />
         <StatCard icon={<FaDatabase />} label="Tổng thu" value={fmtTien(tk.tien_ky ?? 0)} color="#873FF0"
           bg="linear-gradient(100deg, #EDE3FF 0%, #F6F0FF 65%, #EAE0FE 100%)" tile="linear-gradient(160deg,#A874FF,#873FF0 55%,#6A22D6)"
           delta={<Delta value={tk.pct_tien} text="so với kỳ trước" />} />
