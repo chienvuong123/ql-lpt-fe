@@ -81,8 +81,35 @@ export const xlSuaLop = (id, body) => unwrap(api.put(`/xep-lop/lop/${id}`, body)
 export const xlXoaLop = (id) => unwrap(api.delete(`/xep-lop/lop/${id}`));
 export const xlThemVaoLop = (id, ids) => unwrap(api.post(`/xep-lop/lop/${id}/them`, { ids }));
 export const getXlTraCuu = (ma) => unwrap(api.get("/xep-lop/tra-cuu", { params: { ma } }));
+export const getXlDauMoi = () => unwrap(api.get("/xep-lop/dau-moi"));
+export const xlLuuDauMoi = (body) => unwrap(api.put("/xep-lop/dau-moi", body));
+export const getXlChiTietDauMoi = (ten) => unwrap(api.get("/xep-lop/dau-moi/chi-tiet", { params: { ten } }));
+export const xlDoiDauMoi = (ids, dau_moi) => unwrap(api.post("/xep-lop/dau-moi/doi", { ids, dau_moi }));
 export const xlQuetQr = (id, ma, extra = {}) => unwrap(api.post(`/xep-lop/lop/${id}/quet`, { ma, ...extra }));
 export const xlBoKhoiLop = (id, ids) => unwrap(api.post(`/xep-lop/lop/${id}/bo`, { ids }));
+// Popup "Danh sách học viên trong lớp"
+export const getLhvDanhSach = (lopId) => unwrap(api.get(`/xep-lop/lop/${lopId}/hoc-vien`));
+export const getLhvChiTiet = (id) => unwrap(api.get(`/xep-lop/hoc-vien/${id}`));
+export const lhvSua = (id, body) => unwrap(api.put(`/xep-lop/hoc-vien/${id}`, body));
+export const lhvDaoTao = (lopId, ids, trang_thai) => unwrap(api.post(`/xep-lop/lop/${lopId}/dao-tao`, { ids, trang_thai }));
+export const lhvChuyenLop = (lopId, ids, lop_moi) => unwrap(api.post(`/xep-lop/lop/${lopId}/chuyen-lop`, { ids, lop_moi }));
+export const anhHocVienUrl = (id, w, v) => `${baseURL}/tiep-sinh/xep-lop/hoc-vien/${id}/anh?${new URLSearchParams({ ...(w ? { w } : {}), ...(v ? { v } : {}) })}`;
+/** Xuất Excel lớp (có ảnh HV); thu_muc = kèm thư mục ảnh -> file .zip. Trả { blob, filename } */
+export const lhvXuatExcel = async (lopId, body) => {
+  try {
+    const r = await api.post(`/xep-lop/lop/${lopId}/xuat-excel`, body, { responseType: "blob", timeout: 300000 });
+    const m = /filename="?([^";]+)"?/.exec(r.headers["content-disposition"] || "");
+    return { blob: r.data, filename: m ? decodeURIComponent(m[1]) : "danh-sach-lop.xlsx" };
+  } catch (e) {
+    // lỗi trả về dạng blob -> đọc lại JSON để hiện thông báo
+    if (e?.response?.data instanceof Blob) {
+      try {
+        e.response.data = JSON.parse(await e.response.data.text());
+      } catch { /* giữ nguyên */ }
+    }
+    throw e;
+  }
+};
 export const xlVaoKhoa = (id) => unwrap(api.post(`/xep-lop/lop/${id}/vao-khoa`));
 // Đào tạo — khai giảng khoá học
 export const getKgLop = (params) => unwrap(api.get("/khai-giang/lop", { params }));

@@ -110,7 +110,12 @@ function Dong({ label, children }) {
   );
 }
 
-export default function NhapAnhCccd() {
+/**
+ * vaoKhoa = true: mở từ màn "Vào khóa" (Nhập DS hàng loạt) — học viên lưu xong được đưa thẳng vào danh sách Vào khóa
+ * (không chờ kế toán thu phí).
+ */
+export default function NhapAnhCccd({ vaoKhoa = false }) {
+  const trangVe = vaoKhoa ? "/xep-lop-hoc-vien" : "/tiep-nhan-ho-so";
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useNow();
@@ -122,7 +127,7 @@ export default function NhapAnhCccd() {
   const [keoTha, setKeoTha] = useState(false);
   const [dangLuu, setDangLuu] = useState(false);
   const [buoc, setBuoc] = useState(1); // 1 Tải ảnh · 2 Kiểm tra & sửa · 3 Xác nhận & lưu · 4 Hoàn tất
-  const [chung, setChung] = useState({ loai_hinh: LOAI_HINH_OPTIONS[0].value, kham_suc_khoe: KHAM_SK_TRUNG_TAM, dau_moi: "", bo_trung: true });
+  const [chung, setChung] = useState({ loai_hinh: LOAI_HINH_OPTIONS[0].value, kham_suc_khoe: KHAM_SK_TRUNG_TAM, dau_moi: vaoKhoa ? new URLSearchParams(window.location.search).get("dau_moi") || "" : "", bo_trung: true });
   const dsRef = useRef(ds);
   useEffect(() => {
     dsRef.current = ds;
@@ -235,6 +240,7 @@ export default function NhapAnhCccd() {
       content: (
         <div className="text-[14px]">
           <div>Áp dụng chung: <b>{chung.loai_hinh}</b> · {chung.kham_suc_khoe} · đầu mối <b>{chung.dau_moi || DAU_MOI_MAC_DINH}</b></div>
+          {vaoKhoa && <div className="mt-1 font-semibold text-purple-700">Lưu xong, toàn bộ học viên được đưa vào danh sách Vào khóa.</div>}
           {canKt > 0 && <div className="mt-1 text-orange-600">{canKt} hồ sơ đang “Cần kiểm tra” — vẫn lưu, NV bổ sung sau ở màn Tiếp nhận hồ sơ.</div>}
           {thieuTen.length > 0 && <div className="mt-1 text-red-500">{thieuTen.length} ảnh chưa có họ tên — bỏ qua.</div>}
           {chung.bo_trung && ds.some((x) => x.trang_thai === "trung") && <div className="mt-1 text-slate-600">Bỏ qua ảnh trùng CCCD trong lô.</div>}
@@ -257,6 +263,7 @@ export default function NhapAnhCccd() {
               dau_moi: chung.dau_moi || undefined,
               nguon: "cccd",
               da_doi_chieu_cccd: it.nguon === "qr",
+              ...(vaoKhoa ? { vao_khoa: true } : {}),
             });
             capNhat(it.id, { trang_thai: "da_luu", ho_so_id: r?.data?.id, ma_ho_so: r?.data?.ma_ho_so, da_ton_tai: !!r?.data?.da_ton_tai, loi: null });
             ok += 1;
@@ -270,6 +277,10 @@ export default function NhapAnhCccd() {
         setBuoc(4);
         qc.invalidateQueries({ queryKey: ["tiep-sinh-list"] });
         qc.invalidateQueries({ queryKey: ["tiep-sinh-thong-ke"] });
+        if (vaoKhoa) {
+          qc.invalidateQueries({ queryKey: ["xl-du-dk"] });
+          qc.invalidateQueries({ queryKey: ["xl-dau-moi"] });
+        }
         if (loi) message.warning(`Đã lưu ${ok} hồ sơ, ${loi} hồ sơ lỗi`);
         else message.success(`Đã lưu ${ok} hồ sơ`);
       },
@@ -524,8 +535,8 @@ export default function NhapAnhCccd() {
             <FaIdCard />
           </span>
           <div>
-            <div className="text-[24px] font-extrabold leading-tight" style={{ color: C.title }}>Nhập ảnh CCCD hàng loạt</div>
-            <div className="text-[14px]" style={{ color: C.text }}>Tự động nhận diện thông tin và kiểm tra dữ liệu</div>
+            <div className="text-[24px] font-extrabold leading-tight" style={{ color: C.title }}>{vaoKhoa ? "Nhập DS hàng loạt — Vào khóa" : "Nhập ảnh CCCD hàng loạt"}</div>
+            <div className="text-[14px]" style={{ color: C.text }}>Tự động nhận diện thông tin và kiểm tra dữ liệu{vaoKhoa ? " · lưu xong đưa thẳng vào danh sách Vào khóa" : ""}</div>
           </div>
         </div>
         <div className="mx-auto flex flex-wrap items-center gap-3">
@@ -619,14 +630,14 @@ export default function NhapAnhCccd() {
               {soCapNhat ? `${soCapNhat} hồ sơ cập nhật vào hồ sơ đã có · ` : ""}
               {soLuuLoi ? <span className="text-red-500">{soLuuLoi} hồ sơ lưu lỗi</span> : "không có lỗi"}
             </div>
-            <div className="text-[13px]" style={{ color: C.sub }}>Bổ sung ảnh chân dung, SĐT và duyệt hồ sơ ở màn Tiếp nhận hồ sơ.</div>
+            <div className="text-[13px]" style={{ color: C.sub }}>{vaoKhoa ? "Học viên đã có trong danh sách Vào khóa — chọn lớp và xác nhận đưa vào lớp." : "Bổ sung ảnh chân dung, SĐT và duyệt hồ sơ ở màn Tiếp nhận hồ sơ."}</div>
           </div>
         </div>
       )}
 
       {/* Thanh dưới — theo bước */}
       <div className="relative flex shrink-0 items-center gap-2.5 overflow-x-auto">
-        <button type="button" disabled={dangLuu} onClick={() => (buoc === 1 ? navigate("/tiep-nhan-ho-so") : setBuoc(buoc - 1))} className={nutDuoi} style={nutTrang}>
+        <button type="button" disabled={dangLuu} onClick={() => (buoc === 1 ? navigate(trangVe) : setBuoc(buoc - 1))} className={nutDuoi} style={nutTrang}>
           <FaArrowLeft /> {buoc === 1 ? "Quay lại" : `Bước ${buoc - 1}`}
         </button>
         <button type="button" onClick={lamMoi} disabled={!ds.length || dangLuu} className={nutDuoi} style={nutTrang}>
@@ -663,8 +674,8 @@ export default function NhapAnhCccd() {
           </button>
         )}
         {buoc === 4 && (
-          <button type="button" onClick={() => navigate("/tiep-nhan-ho-so")} className={`${nutDuoi} min-w-[240px]`} style={nutXanh}>
-            Đến Tiếp nhận hồ sơ <FaArrowRight />
+          <button type="button" onClick={() => navigate(trangVe)} className={`${nutDuoi} min-w-[240px]`} style={nutXanh}>
+            {vaoKhoa ? "Về Vào khóa" : "Đến Tiếp nhận hồ sơ"} <FaArrowRight />
           </button>
         )}
       </div>

@@ -421,9 +421,11 @@ export default function PhongKeToan() {
   const qc = useQueryClient();
   const now = useNow();
   const [tab, setTab] = useState("danh_sach");
-  const [searchText, setSearchText] = useState("");
-  const [search, setSearch] = useState("");
-  const [dauMoi, setDauMoi] = useState();
+  // mở từ "Quản lý đầu mối" -> Cập nhật thu phí: /ke-toan?search=...&dau_moi=...
+  const [urlLoc] = useState(() => new URLSearchParams(window.location.search));
+  const [searchText, setSearchText] = useState(() => urlLoc.get("search") || "");
+  const [search, setSearch] = useState(() => urlLoc.get("search") || "");
+  const [dauMoi, setDauMoi] = useState(() => urlLoc.get("dau_moi") || undefined);
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
   const [selectedId, setSelectedId] = useState(null);

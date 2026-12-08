@@ -399,6 +399,10 @@ function App() {
                 element={<GuardedRoute path="/xep-lop-hoc-vien" element={<XepLopHocVien />} />}
               />
               <Route
+                path="xep-lop-nhap-hang-loat"
+                element={<GuardedRoute path="/xep-lop-hoc-vien" element={<NhapAnhCccd vaoKhoa />} />}
+              />
+              <Route
                 path="lop-hoc/:id"
                 element={<GuardedRoute path="/khai-giang" element={<TienDoLop />} />}
               />

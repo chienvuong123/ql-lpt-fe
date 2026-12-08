@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Checkbox, Dropdown, Empty, Input, Modal, Pagination, Popover, Progress, Select, Spin, Table, Tooltip, message } from "antd";
 import {
   FaHouse, FaRegCalendarDays, FaUsers, FaUserGroup, FaPlus, FaMagnifyingGlass, FaArrowsRotate, FaCircleCheck,
   FaGraduationCap, FaTrashCan, FaLocationDot, FaQrcode, FaRightLeft, FaPrint, FaRotateLeft, FaCheck, FaCircleInfo,
-  FaEllipsisVertical, FaPen, FaXmark, FaAnglesLeft, FaAnglesRight, FaBookOpen, FaLayerGroup, FaCarSide, FaGear,
+  FaEllipsisVertical, FaPen, FaXmark, FaAnglesLeft, FaAnglesRight, FaBookOpen, FaLayerGroup, FaCarSide, FaGear, FaFileImport, FaRegClock, FaUpRightAndDownLeftFromCenter,
 } from "react-icons/fa6";
 import { getXlDuDieuKien, getXlLop, getXlChiTietLop, xlThemVaoLop, xlBoKhoiLop, xlVaoKhoa, xlXoaLop, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, fmtDate, fmtDateTime, useNow } from "../tiep-sinh/tiepSinhShared";
@@ -12,6 +13,8 @@ import { inHtml } from "../ke-toan/phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
 import LopModal from "./LopModal";
 import QuetQrModal from "./QuetQrModal";
+import QuanLyDauMoiModal from "./QuanLyDauMoiModal";
+import LopHocVienModal from "./LopHocVienModal";
 import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml } from "./xepLopShared";
 
 const CARD = "rounded-[18px] border bg-white";
@@ -73,6 +76,7 @@ export default function XepLopHocVien() {
   const [bangRef, caoBang] = useCao(400);
   const [bangLopRef, caoBangLop] = useCao(300);
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const now = useNow();
   const [lopId, setLopId] = useState(null);
   const [searchText, setSearchText] = useState("");
@@ -81,6 +85,8 @@ export default function XepLopHocVien() {
   const [checked, setChecked] = useState([]);
   const [lopModal, setLopModal] = useState({ open: false, lop: null });
   const [qrOpen, setQrOpen] = useState(false);
+  const [dauMoiOpen, setDauMoiOpen] = useState(false);
+  const [lopHvOpen, setLopHvOpen] = useState(false);
   const [maQuet, setMaQuet] = useState(null); // mã quét được ngay trên trang (máy quét cầm tay)
   const [saving, setSaving] = useState(false);
   const [cotAn, setCotAn] = useState(() => {
@@ -133,7 +139,7 @@ export default function XepLopHocVien() {
   // Máy quét cầm tay "gõ" mã rất nhanh rồi Enter: quét ở bất kỳ đâu trên trang -> mở popup xử lý luôn
   const quetRef = useRef({ buf: "", t: 0, nhanh: 0 });
   const trangThaiRef = useRef({});
-  trangThaiRef.current = { lop, qrOpen, lopModalOpen: lopModal.open };
+  trangThaiRef.current = { lop, qrOpen, lopModalOpen: lopModal.open || dauMoiOpen || lopHvOpen };
   useEffect(() => {
     const onKey = (e) => {
       const st = trangThaiRef.current;
@@ -266,16 +272,34 @@ export default function XepLopHocVien() {
     { key: "kt_nguoi_duyet", title: "Kế toán duyệt", width: 150, ellipsis: { showTitle: true } },
     { key: "nguoi_tiep_nhan", title: "Người tiếp nhận", width: 150, ellipsis: { showTitle: true } },
     {
+      key: "thu_hoc_phi", title: "Thu học phí", width: 110, align: "center",
+      render: (_, r) => (r.da_thu_du ? (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#DCF5E5", color: C.success }}>
+          <FaCircleCheck /> Đã thu
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#FFEBD6", color: "#E8730C" }}>
+          <FaRegClock /> Chưa thu
+        </span>
+      )),
+    },
+    {
       key: "trang_thai", title: "Trạng thái", width: 110, align: "center",
-      render: () => (
+      render: (_, r) => (r.nhap_vao_khoa && !r.da_thu_du ? (
+        <Tooltip title="Nhập DS hàng loạt (đầu mối) — vào học trước, thu học phí sau">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#EDE3FF", color: C.purple }}>
+            <FaUserGroup /> Đầu mối
+          </span>
+        </Tooltip>
+      ) : (
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1 text-[13px] font-semibold" style={{ background: "#DCF5E5", color: C.success }}>
           <FaCircleCheck /> Đủ ĐK
         </span>
-      ),
+      )),
     },
   ];
   const columns = COT.filter((c) => c.always || !cotAn.includes(c.key))
-    .map((c) => ({ ...c, always: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key }));
+    .map((c) => ({ ...c, always: undefined, dataIndex: ["stt", "trang_thai", "thu_hoc_phi"].includes(c.key) ? undefined : c.key }));
   const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
@@ -349,6 +373,15 @@ export default function XepLopHocVien() {
           <div className={`${CARD} flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} style={cardStyle}>
             <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2.5 text-white" style={{ background: HEAD }}>
               <span className="flex flex-1 items-center gap-2.5 text-[17px] font-bold"><FaUsers /> Danh sách học viên đủ điều kiện ({total})</span>
+              <button type="button" onClick={() => navigate("/xep-lop-nhap-hang-loat")}
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/70 px-3 py-1 text-[13px] font-bold text-white transition hover:brightness-110"
+                style={{ background: `linear-gradient(180deg, #a874ff, ${C.purple})` }}>
+                <FaFileImport /> Nhập DS hàng loạt
+              </button>
+              <button type="button" onClick={() => setDauMoiOpen(true)}
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/70 bg-white/15 px-3 py-1 text-[13px] font-bold text-white transition hover:bg-white/25">
+                <FaUserGroup /> Quản lý đầu mối
+              </button>
               <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold" style={{ color: C.success }}>
                 <FaCircleCheck /> Đã đóng đủ học phí
               </span>
@@ -485,7 +518,16 @@ export default function XepLopHocVien() {
           <div className={`${CARD} flex min-h-0 flex-1 flex-col overflow-hidden`} style={cardStyle}>
             <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}>
               <FaUsers />
-              <span className="flex-1">Danh sách học viên trong lớp ({trongLop.length})</span>
+              <button type="button" disabled={!lop} onClick={() => setLopHvOpen(true)} className="flex-1 text-left hover:underline disabled:no-underline">
+                Danh sách học viên trong lớp ({trongLop.length})
+              </button>
+              {lop && (
+                <Tooltip title="Mở danh sách chi tiết (ảnh, học phí, đào tạo, xuất Excel)">
+                  <button type="button" aria-label="Mở rộng" onClick={() => setLopHvOpen(true)} className="text-[16px] text-white hover:opacity-80">
+                    <FaUpRightAndDownLeftFromCenter />
+                  </button>
+                </Tooltip>
+              )}
               {lop && trongLop.length > 0 && (
                 <Tooltip title="Bỏ tất cả học viên khỏi lớp">
                   <button type="button" aria-label="Bỏ tất cả" className="text-[17px] text-white hover:opacity-80"
@@ -548,6 +590,8 @@ export default function XepLopHocVien() {
       <LopModal open={lopModal.open} lop={lopModal.lop} coSoGoiY={boLoc.co_so} hangGoiY={boLoc.hang}
         onClose={() => setLopModal({ open: false, lop: null })}
         onSaved={(l) => { setLopModal({ open: false, lop: null }); if (l?.id) setLopId(l.id); lamMoi(); }} />
+      <QuanLyDauMoiModal open={dauMoiOpen} lop={lop} onClose={() => setDauMoiOpen(false)} onChanged={lamMoi} />
+      <LopHocVienModal open={lopHvOpen} lop={lop} dsLop={dsLop} onClose={() => setLopHvOpen(false)} onChanged={lamMoi} />
       <QuetQrModal open={qrOpen} lop={lop} maBanDau={maQuet} onClose={() => { setQrOpen(false); setMaQuet(null); }} onAdded={lamMoi} />
     </div>
   );
