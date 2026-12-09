@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Dropdown, Empty, Input, Modal, Pagination, Select, Spin, Table, Tooltip, message } from "antd";
-import NguonGuiTag from "./NguonGuiTag";
 import {
   FaClipboardList, FaClipboardUser, FaUsers, FaClock, FaCircleCheck, FaCubes, FaIdCard, FaPhone, FaRegCalendarDays,
   FaGraduationCap, FaFileInvoiceDollar, FaDownload, FaRegFileLines, FaPrint, FaCheck, FaLock, FaUser, FaXmark,
@@ -170,7 +169,9 @@ function NutVien({ icon, children, ...rest }) {
  * Duyệt danh sách thu học phí từ Phòng Tiếp sinh (theo đợt gửi).
  * Duyệt thu = chốt số tiền, lập + in phiếu thu, khoá dữ liệu hồ sơ bên tiếp sinh.
  */
-export default function DuyetDotModal({ open, onClose, onChanged }) {
+/** nguon: "tiep_sinh" | "dao_tao" — chỉ hiện đợt do bên đó gửi (nút Tiếp sinh / Đào tạo ở màn Kế toán) */
+export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_sinh" }) {
+  const tenBen = nguon === "dao_tao" ? "Phòng Đào tạo" : "Phòng Tiếp sinh";
   const qc = useQueryClient();
   const [dotId, setDotId] = useState(null);
   const [search, setSearch] = useState("");
@@ -184,7 +185,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
   const [page, setPage] = useState({ page: 1, limit: 10 });
 
   const { data: dsRes, isLoading: dsLoading } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, enabled: open, staleTime: 0 });
-  const dots = useMemo(() => dsRes?.data || [], [dsRes]);
+  const dots = useMemo(() => (dsRes?.data || []).filter((d) => (d.nguon || "tiep_sinh") === nguon), [dsRes, nguon]);
   useEffect(() => {
     if (!open) return;
     setSearch("");
@@ -405,7 +406,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
 
   const columns = [
     { title: "STT", width: 56, align: "center", render: (_, __, i) => (trang - 1) * page.limit + i + 1 },
-    ...(dotId === TAT_CA ? [{ title: "Đợt gửi", width: 150, render: (_, r) => <span className="whitespace-nowrap text-[13px]" style={{ color: C.sub }}>{dotCua(r)?.ma_dot} <NguonGuiTag v={dotCua(r)?.nguon} small /></span> }] : []),
+    ...(dotId === TAT_CA ? [{ title: "Đợt gửi", width: 150, render: (_, r) => <span className="whitespace-nowrap text-[13px]" style={{ color: C.sub }}>{dotCua(r)?.ma_dot}</span> }] : []),
     { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
@@ -442,7 +443,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
         <span className="flex h-12 w-12 items-center justify-center rounded-xl text-[26px]" style={{ background: "rgba(255,255,255,0.2)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.35)" }}>
           <FaClipboardList />
         </span>
-        <span className="flex-1 text-[24px] font-bold">Duyệt danh sách thu học phí từ Phòng Tiếp sinh</span>
+        <span className="flex-1 text-[24px] font-bold">Duyệt danh sách thu học phí từ {tenBen}</span>
         <button type="button" onClick={onClose} aria-label="Đóng" title="Đóng"
           className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[20px] transition hover:bg-blue-50" style={{ color: C.primary }}>
           <FaXmark />
@@ -453,7 +454,7 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
         {dsLoading ? (
           <div className="py-16 text-center"><Spin /></div>
         ) : !dots.length ? (
-          <Empty className="py-16" description="Chưa có đợt gửi nào từ Phòng Tiếp sinh" />
+          <Empty className="py-16" description={`Chưa có đợt gửi nào từ ${tenBen}`} />
         ) : (
           <>
             {/* Đợt gửi + số liệu */}
@@ -488,13 +489,12 @@ export default function DuyetDotModal({ open, onClose, onChanged }) {
                       optionRender={(o) => (
                         <span className="font-bold" style={{ color: C.title }}>
                           {o.data.label}{" "}
-                          {o.data.nguon && <NguonGuiTag v={o.data.nguon} small />}{" "}
                           <span className={`text-[12px] font-normal ${o.data.cho ? "text-orange-600" : "text-green-700"}`}>{o.data.hint}</span>
                         </span>
                       )} />
                   </div>
                   <span className="truncate">Thời gian gửi: <b style={{ color: C.title }}>{fmtGio(ct?.dot.created_at)}</b></span>
-                  <span className="truncate">Người gửi: <b style={{ color: C.title }}>{ct?.dot.nguoi || "—"}</b> {ct?.dot.nguon ? <NguonGuiTag v={ct.dot.nguon} small /> : null}</span>
+                  <span className="truncate">Người gửi: <b style={{ color: C.title }}>{ct?.dot.nguoi || "—"}</b> ({nguon === "dao_tao" ? "Đào tạo" : "Tiếp sinh"})</span>
                   <span className="truncate" title={ct?.dot.ghi_chu || ""}>Ghi chú: <b style={{ color: C.title }}>{ct?.dot.ghi_chu || "—"}</b></span>
                 </div>
               </div>

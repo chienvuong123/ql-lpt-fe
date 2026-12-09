@@ -116,7 +116,10 @@ function Dong({ label, children }) {
  */
 export default function NhapAnhCccd({ vaoKhoa = false }) {
   // vào từ màn Vào khóa ô tô (?ve=oto) -> quay về đúng màn đó
-  const trangVe = vaoKhoa ? (new URLSearchParams(window.location.search).get("ve") === "oto" ? "/xep-lop-o-to" : "/xep-lop-hoc-vien") : "/tiep-nhan-ho-so";
+  const tuOto = vaoKhoa && new URLSearchParams(window.location.search).get("ve") === "oto";
+  const trangVe = vaoKhoa ? (tuOto ? "/xep-lop-o-to" : "/xep-lop-hoc-vien") : "/tiep-nhan-ho-so";
+  // Vào khóa ô tô -> chỉ hạng ô tô; Vào khóa mô tô -> chỉ hạng mô tô; Tiếp sinh -> tất cả
+  const loaiHinhOpts = vaoKhoa ? LOAI_HINH_OPTIONS.filter((o) => !!o.oto === tuOto) : LOAI_HINH_OPTIONS;
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useNow();
@@ -128,7 +131,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   const [keoTha, setKeoTha] = useState(false);
   const [dangLuu, setDangLuu] = useState(false);
   const [buoc, setBuoc] = useState(1); // 1 Tải ảnh · 2 Kiểm tra & sửa · 3 Xác nhận & lưu · 4 Hoàn tất
-  const [chung, setChung] = useState({ loai_hinh: LOAI_HINH_OPTIONS[0].value, kham_suc_khoe: KHAM_SK_TRUNG_TAM, dau_moi: vaoKhoa ? new URLSearchParams(window.location.search).get("dau_moi") || "" : "", bo_trung: true });
+  const [chung, setChung] = useState({ loai_hinh: loaiHinhOpts[0].value, kham_suc_khoe: KHAM_SK_TRUNG_TAM, dau_moi: vaoKhoa ? new URLSearchParams(window.location.search).get("dau_moi") || "" : "", bo_trung: true });
   const dsRef = useRef(ds);
   useEffect(() => {
     dsRef.current = ds;
@@ -469,7 +472,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
             </div>
             <div className="flex flex-col gap-2.5 p-3 text-[13.5px]">
               <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Loại hình / hạng đăng ký</span>
-                <Select value={chung.loai_hinh} onChange={(v) => setChung((s) => ({ ...s, loai_hinh: v }))} options={LOAI_HINH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+                <Select value={chung.loai_hinh} onChange={(v) => setChung((s) => ({ ...s, loai_hinh: v }))} options={loaiHinhOpts.map((o) => ({ value: o.value, label: o.label }))} />
               </label>
               <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Khám sức khoẻ</span>
                 <Select value={chung.kham_suc_khoe} onChange={(v) => setChung((s) => ({ ...s, kham_suc_khoe: v }))} options={KHAM_SK_OPTIONS} />
@@ -536,7 +539,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
                 <Dong label="Địa chỉ:"><Input.TextArea disabled={khoaSua} autoSize={{ minRows: 2, maxRows: 3 }} value={it.d.dia_chi} onChange={(e) => suaTruong("dia_chi", e.target.value)} /></Dong>
                 <Dong label="Loại hình:">
                   <Select disabled={khoaSua} allowClear value={it.loai_hinh || undefined} onChange={(v) => capNhat(it.id, { loai_hinh: v || null })}
-                    placeholder={`Theo chung: ${chung.loai_hinh}`} options={LOAI_HINH_OPTIONS.map((o) => ({ value: o.value, label: o.label }))} />
+                    placeholder={`Theo chung: ${chung.loai_hinh}`} options={loaiHinhOpts.map((o) => ({ value: o.value, label: o.label }))} />
                 </Dong>
                 <Dong label="Khám SK:">
                   <Select disabled={khoaSua} allowClear value={it.kham_suc_khoe || undefined} onChange={(v) => capNhat(it.id, { kham_suc_khoe: v || null })}

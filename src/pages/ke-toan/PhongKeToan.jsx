@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Checkbox, DatePicker, Empty, Input, Modal, Pagination, Popover, Select, Spin, Table, Tooltip, message } from "antd";
-import NguonGuiTag from "./NguonGuiTag";
 import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaFileExcel, FaClock,
   FaClipboardList, FaTags, FaGear, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
@@ -427,7 +426,7 @@ export default function PhongKeToan() {
   const [searchText, setSearchText] = useState(() => urlLoc.get("search") || "");
   const [search, setSearch] = useState(() => urlLoc.get("search") || "");
   const [dauMoi, setDauMoi] = useState(() => urlLoc.get("dau_moi") || undefined);
-  const [nguonGui, setNguonGui] = useState(); // tiep_sinh | dao_tao
+  const [benGui, setBenGui] = useState(); // tiep_sinh | dao_tao
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -472,16 +471,22 @@ export default function PhongKeToan() {
     ? khoang ? `${dayjs(khoang.tu).format("DD/MM")} – ${dayjs(khoang.den).format("DD/MM/YYYY")}` : "chọn khoảng"
     : TEN_KY[ky];
   const { data: tkRes } = useQuery({
-    queryKey: ["kt-thong-ke", khoang], queryFn: () => getKtThongKe(khoang || undefined), refetchInterval: 15000, staleTime: 0, placeholderData: keepPreviousData,
+    queryKey: ["kt-thong-ke", khoang, benGui], queryFn: () => getKtThongKe({ ...(khoang || {}), nguon: benGui }), refetchInterval: 15000, staleTime: 0, placeholderData: keepPreviousData,
   });
   // Đợt gửi từ tiếp sinh còn học viên chờ kế toán duyệt
   const [dotOpen, setDotOpen] = useState(false);
   const { data: dotRes } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, refetchInterval: 15000, staleTime: 0 });
   const dotChoDuyet = (dotRes?.data || []).filter((d) => d.cho_duyet > 0);
+  // Số HV chờ duyệt theo bên gửi: Tiếp sinh / Đào tạo (nhập DS hàng loạt ở Vào khóa)
+  const choTheoBen = (b) => dotChoDuyet.filter((d) => (d.nguon || "tiep_sinh") === b);
+  const BEN_GUI = [
+    { key: "tiep_sinh", label: "Tiếp sinh", dots: choTheoBen("tiep_sinh"), mau: [C.light, C.primary] },
+    { key: "dao_tao", label: "Đào tạo", dots: choTheoBen("dao_tao"), mau: ["#9B5CF6", "#7C3AED"] },
+  ].map((b) => ({ ...b, hv: b.dots.reduce((s, d) => s + d.cho_duyet, 0) }));
   const hvChoDuyet = dotChoDuyet.reduce((s, d) => s + d.cho_duyet, 0);
   const tk = tkRes?.data || {};
 
-  const params = useMemo(() => ({ tab, search: search || undefined, dau_moi: dauMoi, nguon: nguonGui, ...(khoang || {}), ...page }), [tab, search, dauMoi, nguonGui, page, khoang]);
+  const params = useMemo(() => ({ tab, search: search || undefined, dau_moi: dauMoi, nguon: benGui, ...(khoang || {}), ...page }), [tab, search, dauMoi, benGui, page, khoang]);
   const { data: listRes, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["kt-danh-sach", params],
     queryFn: () => getKtDanhSach(params),
@@ -540,7 +545,7 @@ export default function PhongKeToan() {
         "Địa chỉ": r.dia_chi || "",
         "Loại hình": r.loai_hinh || "",
         "Đầu mối": r.dau_moi || "",
-        "Bên gửi": r.nguon_gui === "dao_tao" ? "Đào tạo" : "Tiếp sinh",
+        "Bên gửi": r.nguon_gui === "dao_tao" ? "ĐT" : "TS",
         "Khoá học": tenKhoa(r),
         "Số tiền phải thu": r.phai_thu ?? "",
         "Đã thu": r.da_thu || 0,
@@ -571,6 +576,17 @@ export default function PhongKeToan() {
     { key: "duyet_at", title: "Thời gian duyệt", width: 140, render: (v) => nowrap(fmtDateTime(v) || "—") },
     { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
     {
+      key: "nguon_gui", title: "Bên gửi", width: 84, align: "center",
+      render: (v) => (
+        <Tooltip title={v === "dao_tao" ? "Đào tạo gửi (nhập DS hàng loạt ở Vào khóa)" : "Tiếp sinh gửi"}>
+          <span className="inline-block min-w-[36px] rounded-full px-2 py-0.5 text-[12px] font-extrabold"
+            style={v === "dao_tao" ? { background: "#F1EAFF", color: "#7C3AED" } : { background: "#DCEBFF", color: "#0646A8" }}>
+            {v === "dao_tao" ? "ĐT" : "TS"}
+          </span>
+        </Tooltip>
+      ),
+    },
+    {
       key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true,
       render: (v, r) => (
         <Tooltip title="Xem chi tiết học viên">
@@ -587,7 +603,6 @@ export default function PhongKeToan() {
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
-    { key: "nguon_gui", title: "Bên gửi", width: 100, align: "center", render: (v) => <NguonGuiTag v={v} /> },
     { key: "hang", title: "Hạng", width: 62, align: "center" },
     {
       key: "phai_thu", title: "Phải thu", width: 130, align: "right",
@@ -633,15 +648,19 @@ export default function PhongKeToan() {
             <div className="text-[15px]" style={{ color: C.text }}>Quản lý thu học phí và công nợ học viên</div>
           </div>
         </div>
-        <Tooltip title={dotChoDuyet.length ? `${dotChoDuyet.length} đợt gửi — ${hvChoDuyet} học viên chờ duyệt thu` : "Xem các đợt gửi từ Phòng Tiếp sinh"}>
-          <Badge count={hvChoDuyet} overflowCount={999}>
-            <button type="button" onClick={() => setDotOpen(true)}
-              className="flex h-10 items-center gap-2 rounded-xl px-3.5 text-[14px] font-bold text-white transition hover:brightness-110"
-              style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, color: "#fff", boxShadow: `0 6px 16px ${C.primary}55` }}>
-              <FaClipboardList className="text-[16px]" /> Tiếp sinh
-            </button>
-          </Badge>
-        </Tooltip>
+        <div className="flex items-center gap-3">
+          {BEN_GUI.map((b) => (
+            <Tooltip key={b.key} title={b.dots.length ? `${b.dots.length} đợt gửi — ${b.hv} học viên chờ duyệt thu` : `Xem các đợt gửi từ Phòng ${b.label}`}>
+              <Badge count={b.hv} overflowCount={999}>
+                <button type="button" onClick={() => setDotOpen(b.key)}
+                  className="flex h-10 items-center gap-2 rounded-xl px-3.5 text-[14px] font-bold text-white transition hover:brightness-110"
+                  style={{ background: `linear-gradient(180deg, ${b.mau[0]}, ${b.mau[1]})`, color: "#fff", boxShadow: `0 6px 16px ${b.mau[1]}55` }}>
+                  {b.key === "dao_tao" ? <FaGraduationCap className="text-[16px]" /> : <FaClipboardList className="text-[16px]" />} {b.label}
+                </button>
+              </Badge>
+            </Tooltip>
+          ))}
+        </div>
         <div className="flex items-center gap-3">
           {/* Bấm cuốn lịch: chọn kỳ cho thẻ KPI (trừ Thu hôm nay) và cả 3 mục danh sách */}
           <Popover trigger="click" placement="bottomRight" open={moLoc} onOpenChange={setMoLoc}
@@ -682,9 +701,10 @@ export default function PhongKeToan() {
 
       {/* Thẻ KPI */}
       <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard icon={<FaUsers />} label="Chờ thu phí" value={hvChoDuyet} color="#1684F5" onClick={() => setDotOpen(true)}
+        <StatCard icon={<FaUsers />} label="Chờ thu phí" value={benGui ? BEN_GUI.find((b) => b.key === benGui)?.hv || 0 : hvChoDuyet} color="#1684F5"
+          onClick={() => setDotOpen(benGui || BEN_GUI.find((b) => b.hv)?.key || "tiep_sinh")}
           bg="linear-gradient(100deg, #DDEBFF 0%, #EEF5FF 65%, #E2EEFF 100%)" tile="linear-gradient(160deg,#4FA3FF,#1684F5 55%,#0A62D6)"
-          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>Tiếp sinh gửi, chờ KT duyệt</span>} />
+          delta={<span className="truncate text-[13px] font-medium" style={{ color: C.text }}>{benGui === "dao_tao" ? "Đào tạo gửi" : benGui ? "Tiếp sinh gửi" : "Tiếp sinh + Đào tạo gửi"}, chờ KT duyệt</span>} />
         <StatCard icon={<FaCircleCheck />} label="Đã thu" value={tk.hv_thu_ky ?? 0} color="#16B85B"
           bg="linear-gradient(100deg, #DDF6E7 0%, #EFFBF3 65%, #DCF5E6 100%)" tile="linear-gradient(160deg,#4AD683,#16B85B 55%,#0E9446)"
           delta={<Delta value={tk.pct_hv_thu} text="so với kỳ trước" />} />
@@ -723,11 +743,11 @@ export default function PhongKeToan() {
                 })}
               </div>
               <div className="ml-auto flex items-center gap-2">
+                <Select allowClear placeholder="Tiếp sinh / Đào tạo" value={benGui} style={{ width: 170, height: 40 }}
+                  onChange={(v) => { setBenGui(v); setPage((p) => ({ ...p, page: 1 })); }}
+                  options={[{ value: "tiep_sinh", label: "Tiếp sinh" }, { value: "dao_tao", label: "Đào tạo" }]} />
                 <ChonDauMoi style={{ width: 180, height: 40 }} value={dauMoi}
                   onChange={(v) => { setDauMoi(v); setPage((p) => ({ ...p, page: 1 })); }} />
-                <Select allowClear placeholder="Bên gửi" value={nguonGui} style={{ width: 130, height: 40 }}
-                  onChange={(v) => { setNguonGui(v); setPage((p) => ({ ...p, page: 1 })); }}
-                  options={[{ value: "tiep_sinh", label: "Tiếp sinh" }, { value: "dao_tao", label: "Đào tạo" }]} />
                 <div className="flex h-10 w-[300px] overflow-hidden rounded-lg border bg-white transition focus-within:border-[#0878F9]" style={{ borderColor: C.border }}>
                   <Input variant="borderless" allowClear placeholder="Tìm theo tên, CCCD, mã hồ sơ..." value={searchText}
                     className="!h-full flex-1 !text-[14px]"
@@ -838,7 +858,7 @@ export default function PhongKeToan() {
       </div>
 
       <ChiTietHocVienModal id={chiTietId} open={!!chiTietId} onClose={() => setChiTietId(null)} />
-      <DuyetDotModal open={dotOpen} onClose={() => setDotOpen(false)} onChanged={refresh} />
+      <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} onClose={() => setDotOpen(false)} onChanged={refresh} />
     </div>
   );
 }
