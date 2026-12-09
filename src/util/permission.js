@@ -19,6 +19,7 @@ export const PERMISSION_TREE_TEMPLATE = [
       { key: "xep-lop-hoc-vien", name: "Vào khóa mô tô (xếp lớp học viên)", route: "/xep-lop-hoc-vien" },
       { key: "xep-lop-o-to", name: "Vào khóa ô tô (xếp lớp theo GV – xe)", route: "/xep-lop-o-to" },
       { key: "khai-giang", name: "Khai giảng khoá học", route: "/khai-giang" },
+      { key: "danh-sach-giao-vien", name: "Danh sách giáo viên (nhập XML từ Sở)", route: "/danh-sach-giao-vien" },
       { key: "danh-sach-xe", name: "Danh sách xe", route: "/danh-sach-xe" },
       { key: "quan-ly-uy-quyen", name: "Ủy quyền xe", route: "/quan-ly-uy-quyen" },
       { key: "dang-ky-xe-giao-vien", name: "Đăng ký xe, giáo viên", route: "/dang-ky-xe-giao-vien" },

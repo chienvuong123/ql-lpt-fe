@@ -64,6 +64,7 @@ const DanhSachLop = lazy(() => import("./pages/xep-lop/DanhSachLop"));
 const KhaiGiang = lazy(() => import("./pages/xep-lop/KhaiGiang"));
 const TienDoLop = lazy(() => import("./pages/xep-lop/TienDoLop"));
 const TongQuanDaoTao = lazy(() => import("./pages/xep-lop/TongQuanDaoTao"));
+const DanhSachGiaoVien = lazy(() => import("./pages/xep-lop/DanhSachGiaoVien"));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -398,6 +399,10 @@ function App() {
               <Route
                 path="tong-quan-dao-tao"
                 element={<GuardedRoute path="/tong-quan-dao-tao" element={<TongQuanDaoTao />} />}
+              />
+              <Route
+                path="danh-sach-giao-vien"
+                element={<GuardedRoute path="/danh-sach-giao-vien" element={<DanhSachGiaoVien />} />}
               />
               <Route
                 path="xep-lop-hoc-vien"

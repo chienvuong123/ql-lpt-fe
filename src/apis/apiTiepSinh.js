@@ -107,6 +107,17 @@ export const getLhvChiTiet = (id) => unwrap(api.get(`/xep-lop/hoc-vien/${id}`));
 export const lhvSua = (id, body) => unwrap(api.put(`/xep-lop/hoc-vien/${id}`, body));
 export const lhvDaoTao = (lopId, ids, trang_thai) => unwrap(api.post(`/xep-lop/lop/${lopId}/dao-tao`, { ids, trang_thai }));
 export const lhvChuyenLop = (lopId, ids, lop_moi) => unwrap(api.post(`/xep-lop/lop/${lopId}/chuyen-lop`, { ids, lop_moi }));
+// Danh sách giáo viên (nhập file XML DSGV của Sở)
+export const getGiaoVien = (params) => unwrap(api.get("/giao-vien", { params }));
+export const anhGiaoVienUrl = (id, v) => `${baseURL}/tiep-sinh/giao-vien/${id}/anh${v ? `?v=${encodeURIComponent(v)}` : ""}`;
+export const nhapXmlGiaoVien = (file, onProgress) => {
+  const fd = new FormData();
+  fd.append("file", file);
+  return unwrap(api.post("/giao-vien/nhap-xml", fd, {
+    headers: { "Content-Type": "multipart/form-data" }, timeout: 600000,
+    onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+  }));
+};
 export const anhHocVienUrl = (id, w, v) => `${baseURL}/tiep-sinh/xep-lop/hoc-vien/${id}/anh?${new URLSearchParams({ ...(w ? { w } : {}), ...(v ? { v } : {}) })}`;
 /** Xuất Excel lớp (có ảnh HV); thu_muc = kèm thư mục ảnh -> file .zip. Trả { blob, filename } */
 export const lhvXuatExcel = async (lopId, body) => {

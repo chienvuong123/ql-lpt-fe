@@ -841,9 +841,21 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
   // Khi đổi hồ sơ: nạp form + nhảy tới bước phù hợp
   const loadedId = useRef(null);
   const prefillToast = useRef(true);
+  // Đã gõ / quét thông tin nhưng chưa bấm Lưu -> cảnh báo khi F5 / đóng tab (tránh mất dữ liệu vừa sửa)
+  const chuaLuu = useRef(false);
+  useEffect(() => {
+    const canhBao = (e) => {
+      if (!chuaLuu.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", canhBao);
+    return () => window.removeEventListener("beforeunload", canhBao);
+  }, []);
   useEffect(() => {
     if (!id) {
       loadedId.current = null;
+      chuaLuu.current = false;
       form.resetFields();
       form.setFieldsValue(toFormValues(null));
       setStep(0);
@@ -855,6 +867,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     }
     if (hs && loadedId.current !== hs.id) {
       loadedId.current = hs.id;
+      chuaLuu.current = false;
       form.resetFields();
       form.setFieldsValue(toFormValues(hs));
       setTimeout(() => form.validateFields(["ngay_sinh", "cccd", "dien_thoai"]).catch(() => {}), 0);
@@ -924,6 +937,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     if (!hs) {
       const row = await run(() => taoHoSo({ ...body, da_doi_chieu_cccd: fromScan }), "Đã tiếp nhận hồ sơ");
       if (row) {
+        chuaLuu.current = false;
         if (row.da_ton_tai) message.info("CCCD này đã có hồ sơ — đã gộp thông tin vào hồ sơ cũ");
         loadedId.current = row.id;
         qc.setQueryData(["tiep-sinh-ho-so", String(row.id)], { data: row });
@@ -932,7 +946,10 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       }
     } else {
       const row = await run(() => capNhatHoSo(hs.id, { ...body, ...(fromScan ? { da_doi_chieu_cccd: true } : {}) }), "Đã lưu thông tin");
-      if (row) setStep(row.co_anh ? 2 : 1);
+      if (row) {
+        chuaLuu.current = false;
+        setStep(row.co_anh ? 2 : 1);
+      }
     }
   };
 
@@ -940,6 +957,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     setScanOpen(false);
     setOcrOpen(false);
     const cur = form.getFieldsValue();
+    chuaLuu.current = true;
     form.setFieldsValue({
       ...Object.fromEntries(Object.entries(d).filter(([, v]) => v)),
       ngay_sinh: d.ngay_sinh ? dayjs(d.ngay_sinh) : cur.ngay_sinh,
@@ -1175,7 +1193,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         <LockOutlined /> Kế toán đã thu ({fmtDateTime(hs.kt_thu_at)}) — đã khoá CCCD, hạng đăng ký, khám sức khoẻ, GPLX ô tô và đầu mối tuyển sinh.
                       </div>
                     )}
-                    <Form form={form} layout="vertical" requiredMark
+                    <Form form={form} layout="vertical" requiredMark onValuesChange={() => { chuaLuu.current = true; }}
                       className="grid grid-cols-1 gap-x-4 sm:grid-cols-2 [&_.ant-form-item]:!mb-3 [&_.ant-form-item-label>label]:!font-bold [&_.ant-form-item-label>label]:!text-slate-800">
                       <Form.Item name="ho_ten" label="Họ và tên" rules={[{ required: true, message: "Nhập họ tên" }]}>
                         <Input placeholder="VD: Phạm Thị Lan Anh" />
