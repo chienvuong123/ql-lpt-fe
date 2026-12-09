@@ -103,9 +103,12 @@ function PhaiThuBox({ hs, compact = false }) {
   const chiTiet = [
     t.hocPhi !== null && t.hocPhi !== undefined ? `Học phí ${fmtTien(t.hocPhi)}` : null,
     t.phiKham ? `Khám SK ${fmtTien(t.phiKham)}` : null,
+    t.phiSh ? `Phí SH ${fmtTien(t.phiSh)}` : null,
+    t.phiGplx ? `Phí GPLX ${fmtTien(t.phiGplx)}` : null,
+    t.phiKhac ? `Phí khác ${fmtTien(t.phiKhac)}` : null,
   ].filter(Boolean).join(" + ") + (t.giamTru ? ` − giảm trừ GPLX ${fmtTien(t.giamTru)}` : "") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "")
     + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
-    + (t.chuaCaiGiamTru ? " (có GPLX nhưng chưa cài mức giảm trừ trong Cấu hình)" : "");
+    + (t.chuaCaiGiamTru ? " (có GPLX nhưng Kế toán chưa cài mức giảm trừ trong bảng giá)" : "");
   return (
     <div className={`flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`}>
       <div className="min-w-0">

@@ -147,9 +147,10 @@ export function phieuThuDotHtml(phieu, dot) {
       nguoi_nop: nguoiNop,
       ten_nguoi_nop: dot?.nguoi || "",
       dia_chi: DIA_CHI_TIEP_SINH,
-      ly_do: itMa
+      ly_do: (itMa
         ? `Phòng tiếp sinh nộp hạng Moto theo mã hồ sơ ${ma.join(", ")}`
-        : `Phòng tiếp sinh nộp hạng Moto theo mã hồ sơ (${ma.length} hồ sơ — bảng kê đính kèm)${dot?.ma_dot ? `, đợt ${dot.ma_dot}` : ""}`,
+        : `Phòng tiếp sinh nộp hạng Moto theo mã hồ sơ (${ma.length} hồ sơ — bảng kê đính kèm)${dot?.ma_dot ? `, đợt ${dot.ma_dot}` : ""}`)
+        + (phieu.khoan?.length ? ` — khoản thu: ${phieu.khoan.join(", ")}` : ""),
       so_tien: phieu.so_tien,
       kem_theo: itMa ? "" : "01",
       nguoi_lap: phieu.nguoi_thu,

@@ -18,6 +18,8 @@ import QuanLyDauMoiModal from "./QuanLyDauMoiModal";
 import LopHocVienModal from "./LopHocVienModal";
 import { DoiXeModal, GiaoVienXeModal } from "./OtoModals";
 import LopOtoModal from "./LopOtoModal";
+import AnhHocVien from "./AnhHocVien";
+import ChiTietHocVienModal from "../ke-toan/ChiTietHocVienModal";
 import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml, canXeB1, HV_MOI_GV } from "./xepLopShared";
 
 const khoaGv = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -106,6 +108,7 @@ export default function XepLopHocVien({ oto = false }) {
   const [loc, setLoc] = useState({ search: "", co_so: undefined, hang: undefined, dau_moi: undefined, cu_den_moi: localStorage.getItem("xep-lop-cu-den-moi") === "1" || undefined });
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
+  const [xemHv, setXemHv] = useState(null); // id học viên xem chi tiết (double-click)
   const [lopModal, setLopModal] = useState({ open: false, lop: null });
   const [qrOpen, setQrOpen] = useState(false);
   const [dauMoiOpen, setDauMoiOpen] = useState(false);
@@ -377,6 +380,7 @@ export default function XepLopHocVien({ oto = false }) {
   const nowrap = (v) => <span className="whitespace-nowrap">{v || "—"}</span>;
   const COT = [
     { key: "stt", title: "STT", width: 52, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
+    { key: "anh", title: "Ảnh", width: 64, align: "center", render: (_, r) => <AnhHocVien hv={r} size={36} /> },
     { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
     { key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true },
     { key: "ngay_sinh", title: "Ngày sinh", width: 100, align: "center", render: (v) => nowrap(fmtDate(v)) },
@@ -637,6 +641,7 @@ export default function XepLopHocVien({ oto = false }) {
                   },
                 }}
                 onRow={(r) => ({
+                  onDoubleClick: () => setXemHv(r.id),
                   onClick: () => (oto
                     ? (chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon)
                       ? message.info(`Học viên đã được chọn cho GV ${chuSoHuu.get(r.id)} — bấm tên GV ở bước 1 để sửa`)
@@ -764,6 +769,7 @@ export default function XepLopHocVien({ oto = false }) {
             </div>
             <div ref={bangLopRef} className="min-h-0 flex-1">
             <Table rowKey="id" size="small" pagination={false} dataSource={trongLop} loading={ctLoading} scroll={{ y: Math.max(80, caoBangLop - 40) }}
+              onRow={(r) => ({ onDoubleClick: () => setXemHv(r.id), className: "cursor-pointer" })}
               locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có học viên trong lớp" /> }}
               components={{ header: { cell: (props) => <th {...props} style={{ ...props.style, background: C.bg2, color: C.title, fontWeight: 700, fontSize: 13 }} /> } }}
               className="[&_.ant-table-tbody>tr.ant-table-row>td]:!text-[13px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[#263B5E]"
@@ -836,6 +842,7 @@ export default function XepLopHocVien({ oto = false }) {
         </>
       )}
       <QuetQrModal open={qrOpen} lop={lop} maBanDau={maQuet} onClose={() => { setQrOpen(false); setMaQuet(null); }} onAdded={lamMoi} />
+      <ChiTietHocVienModal id={xemHv} open={!!xemHv} onClose={() => setXemHv(null)} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import * as XLSX from "xlsx";
 import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, ktChietKhau, errMsg } from "../../apis/apiTiepSinh";
 import { ChietKhauModal, ChietKhauNote } from "../tiep-sinh/ChietKhau";
 import DuyetDotModal from "./DuyetDotModal";
+import BangGiaModal from "./BangGiaModal";
 import ChonDauMoi from "../tiep-sinh/ChonDauMoi";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
 import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
@@ -160,6 +161,8 @@ const nguonChietKhau = (hs) =>
   [hs?.chiet_khau_phong && `Phòng ${hs.chiet_khau_phong}`, hs?.chiet_khau_nguoi, hs?.chiet_khau_at && dayjs(hs.chiet_khau_at).format("HH:mm DD/MM/YYYY")]
     .filter(Boolean).join(" · ");
 
+const TEN_KHOAN_NO = { hoc_phi: "Học phí", phi_sk: "Phí SK", phi_sh: "Phí SH", phi_gplx: "Phí GPLX", phi_khac: "Phí khác" };
+
 /** Học viên đang chọn (dùng chung cache giữa panel và khu thu phí) */
 function useHocVien(id) {
   const q = useQuery({ queryKey: ["kt-hoc-vien", id], queryFn: () => getKtChiTiet(id), enabled: !!id, staleTime: 0 });
@@ -237,6 +240,11 @@ function ThongTinHocVien({ id, onChanged }) {
           <KhoaRow icon={<FaCircleCheck />} label="Đã thu:">
             <span style={{ color: C.success }}>{fmtTien(hs.da_thu)}</span>
             {hs.con_lai > 0 && <span className="ml-1.5 font-semibold" style={{ color: C.danger }}>(còn {fmtTien(hs.con_lai)})</span>}
+            {hs.con_lai > 0 && hs.con_no_khoan && (
+              <div className="text-[12.5px] font-normal" style={{ color: C.danger }}>
+                Công nợ: {Object.entries(TEN_KHOAN_NO).filter(([k]) => hs.con_no_khoan[k] > 0).map(([k, t]) => `${t} ${fmtTien(hs.con_no_khoan[k])}`).join(" · ")}
+              </div>
+            )}
           </KhoaRow>
         )}
       </div>
@@ -475,6 +483,7 @@ export default function PhongKeToan() {
   });
   // Đợt gửi từ tiếp sinh còn học viên chờ kế toán duyệt
   const [dotOpen, setDotOpen] = useState(false);
+  const [giaOpen, setGiaOpen] = useState(false);
   const { data: dotRes } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, refetchInterval: 15000, staleTime: 0 });
   const dotChoDuyet = (dotRes?.data || []).filter((d) => d.cho_duyet > 0);
   // Số HV chờ duyệt theo bên gửi: Tiếp sinh / Đào tạo (nhập DS hàng loạt ở Vào khóa)
@@ -660,6 +669,13 @@ export default function PhongKeToan() {
               </Badge>
             </Tooltip>
           ))}
+          <Tooltip title="Bảng giá học phí, phí khám sức khoẻ theo thời gian áp dụng">
+            <button type="button" onClick={() => setGiaOpen(true)}
+              className="flex h-10 items-center gap-2 rounded-xl border-2 bg-white px-3.5 text-[14px] font-bold transition hover:brightness-95"
+              style={{ borderColor: C.primary, color: C.primary }}>
+              <FaTags className="text-[16px]" /> Cài đặt giá
+            </button>
+          </Tooltip>
         </div>
         <div className="flex items-center gap-3">
           {/* Bấm cuốn lịch: chọn kỳ cho thẻ KPI (trừ Thu hôm nay) và cả 3 mục danh sách */}
@@ -858,6 +874,7 @@ export default function PhongKeToan() {
       </div>
 
       <ChiTietHocVienModal id={chiTietId} open={!!chiTietId} onClose={() => setChiTietId(null)} />
+      <BangGiaModal open={giaOpen} onClose={() => setGiaOpen(false)} />
       <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} onClose={() => setDotOpen(false)} onChanged={refresh} />
     </div>
   );

@@ -46,6 +46,27 @@ const theoDot = (rows, dotMacDinh) => {
   return [...m.values()];
 };
 const fmtGio = (v) => (v ? dayjs(v).format("HH:mm - DD/MM/YYYY") : "—");
+// Các khoản thu — kế toán tích khoản thu lần này; khoản chưa tích chuyển vào công nợ
+const KHOAN = [
+  { key: "hoc_phi", label: "Học phí" },
+  { key: "phi_sk", label: "Phí SK" },
+  { key: "phi_sh", label: "Phí SH" },
+  { key: "phi_gplx", label: "Phí GPLX" },
+  { key: "phi_khac", label: "Phí khác" },
+];
+const TAT_CA_KHOAN = KHOAN.map((k) => k.key);
+const tenKhoan = (keys) => KHOAN.filter((k) => keys.includes(k.key)).map((k) => k.label).join(", ");
+/** Số thu lần này / chuyển công nợ của 1 dòng chờ duyệt theo các khoản đang tích (null = chưa có giá) */
+function tachThu(r, khoan) {
+  if (r.so_tien === null || r.so_tien === undefined) return { thu: null, no: 0, khoanNo: [] };
+  const no = r.con_no_khoan;
+  if (!no) return { thu: r.so_tien, no: 0, khoanNo: [] };
+  const thu = khoan.reduce((s, k) => s + (no[k] || 0), 0);
+  const khoanNo = TAT_CA_KHOAN.filter((k) => !khoan.includes(k) && no[k] > 0);
+  return { thu, no: khoanNo.reduce((s, k) => s + no[k], 0), khoanNo };
+}
+/** Khoản có trong phiếu (chi_tiet) */
+const khoanPhieu = (ps) => TAT_CA_KHOAN.filter((k) => ps.some((p) => p.chi_tiet?.[k]));
 
 function Stat({ icon, label, value, valueColor = C.title }) {
   return (
@@ -83,7 +104,7 @@ function Line({ label, children, color = C.title }) {
 }
 
 /** Ảnh + thông tin học viên đang chọn trong đợt */
-function ThongTin({ row }) {
+function ThongTin({ row, khoan }) {
   const { data } = useQuery({ queryKey: ["kt-hoc-vien", row?.id], queryFn: () => getKtChiTiet(row.id), enabled: !!row, staleTime: 30000 });
   const anh = row && data?.data?.id === row.id ? data.data.anh_chan_dung : null;
   if (!row) return <Empty className="py-10" image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chọn một học viên" />;
@@ -124,6 +145,9 @@ function ThongTin({ row }) {
               <Line label="Học phí theo bảng giá:">{row.gia_goc === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(row.gia_goc)}</Line>
               <Line label="Giảm trừ (nếu có):" color={C.success}>{fmtTien(row.giam_tru || 0)}</Line>
               {row.phi_kham > 0 && <Line label="Phí khám sức khoẻ:">{fmtTien(row.phi_kham)}</Line>}
+              {row.phi_sh > 0 && <Line label="Phí sát hạch:">{fmtTien(row.phi_sh)}</Line>}
+              {row.phi_gplx > 0 && <Line label="Phí GPLX:">{fmtTien(row.phi_gplx)}</Line>}
+              {row.phi_khac > 0 && <Line label="Phí khác:">{fmtTien(row.phi_khac)}</Line>}
             </>
           )}
           {row.duoc_chuyen > 0 && <Line label="Tiền HV khác chuyển sang:" color={C.success}>−{fmtTien(row.duoc_chuyen)}</Line>}
@@ -132,6 +156,29 @@ function ThongTin({ row }) {
           <span className="text-[16px] font-bold" style={{ color: C.title }}>Số tiền phải thu:</span>
           <span className="text-[20px] font-extrabold tabular-nums" style={{ color: C.primary }}>{row.so_tien === null ? "Chưa có giá" : fmtTien(row.so_tien)}</span>
         </div>
+        {/* Chờ duyệt: thu lần này theo khoản đang tích / còn lại chuyển công nợ. Đã duyệt: đã thu / còn nợ */}
+        {!row.bo_hoc && row.con_no_khoan && (() => {
+          const cho = !row.kt_duyet_at;
+          const t = cho ? tachThu(row, khoan) : null;
+          const noKeys = cho ? t.khoanNo : TAT_CA_KHOAN.filter((k) => row.con_no_khoan[k] > 0);
+          const tienNo = cho ? t.no : noKeys.reduce((s, k) => s + row.con_no_khoan[k], 0);
+          const daThu = cho ? t.thu : row.da_thu || 0;
+          const daKeys = cho ? khoan.filter((k) => row.con_no_khoan[k] > 0) : TAT_CA_KHOAN.filter((k) => row.da_thu_khoan?.[k] > 0);
+          return (
+            <div className="mt-1.5 flex flex-col gap-1 text-[14px]">
+              <div className="flex items-start justify-between gap-2 rounded-lg bg-green-50 px-3 py-1.5">
+                <span style={{ color: C.text }}>{cho ? "Thu lần này" : "Đã thu"}{daKeys.length ? <span className="text-[12.5px]" style={{ color: C.sub }}> ({tenKhoan(daKeys)})</span> : null}</span>
+                <b className="whitespace-nowrap tabular-nums" style={{ color: C.success }}>{fmtTien(daThu)}</b>
+              </div>
+              {tienNo > 0 && (
+                <div className="flex items-start justify-between gap-2 rounded-lg bg-orange-50 px-3 py-1.5">
+                  <span style={{ color: C.text }}>{cho ? "Chuyển công nợ" : "Còn nợ"} <span className="text-[12.5px]" style={{ color: C.sub }}>({tenKhoan(noKeys)})</span></span>
+                  <b className="whitespace-nowrap tabular-nums text-orange-600">{fmtTien(tienNo)}</b>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {row.bo_hoc && (
@@ -183,6 +230,15 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
   const [saving, setSaving] = useState(false);
   const [xemDot, setXemDot] = useState(false);
   const [page, setPage] = useState({ page: 1, limit: 10 });
+  const [khoanThu, setKhoanThu] = useState(TAT_CA_KHOAN);
+  const doiKhoan = (k) => setKhoanThu((cu) => {
+    const moi = cu.includes(k) ? cu.filter((x) => x !== k) : [...cu, k];
+    if (!moi.length) {
+      message.warning("Phải tích ít nhất 1 khoản thu");
+      return cu;
+    }
+    return TAT_CA_KHOAN.filter((x) => moi.includes(x));
+  });
 
   const { data: dsRes, isLoading: dsLoading } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, enabled: open, staleTime: 0 });
   const dots = useMemo(() => (dsRes?.data || []).filter((d) => (d.nguon || "tiep_sinh") === nguon), [dsRes, nguon]);
@@ -190,6 +246,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     if (!open) return;
     setSearch("");
     setLoc("cho_duyet");
+    setKhoanThu(TAT_CA_KHOAN);
   }, [open]);
   // Nhiều đợt còn chờ duyệt -> mặc định gộp "Tất cả đợt chờ duyệt" (khớp số trên nút Tiếp sinh)
   const dotCho = useMemo(() => dots.filter((d) => d.cho_duyet > 0), [dots]);
@@ -234,13 +291,16 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     const nhom = new Map();
     for (const r of all) {
       for (const p of r.phieu_thu || []) {
-        const g = nhom.get(p.so_phieu) || { so_phieu: p.so_phieu, created_at: p.created_at, nguoi_thu: p.nguoi_thu, so_tien: 0, ho_so: [] };
+        const g = nhom.get(p.so_phieu) || { so_phieu: p.so_phieu, created_at: p.created_at, nguoi_thu: p.nguoi_thu, so_tien: 0, ho_so: [], _p: [] };
         g.so_tien += p.so_tien;
         g.ho_so.push({ ...r, so_tien_thu: p.so_tien });
+        g._p.push(p);
         nhom.set(p.so_phieu, g);
       }
     }
-    return [...nhom.values()].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    return [...nhom.values()]
+      .map(({ _p, ...g }) => ({ ...g, khoan: khoanPhieu(_p).map((k) => KHOAN.find((x) => x.key === k).label) }))
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }, [all]);
   // Học viên bỏ học kế toán đã duyệt (lưu lại như phiếu thu)
   const dsBoHoc = useMemo(
@@ -288,13 +348,17 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
 
   const duyet = () => {
     if (!chonChoDuyet.length) return message.warning("Chọn học viên chờ duyệt");
-    const tong = chonChoDuyet.reduce((s, r) => s + (r.so_tien || 0), 0);
+    const tong = chonChoDuyet.reduce((s, r) => s + (tachThu(r, khoanThu).thu || 0), 0);
+    const no = chonChoDuyet.reduce((s, r) => s + tachThu(r, khoanThu).no, 0);
+    const soNo = chonChoDuyet.filter((r) => tachThu(r, khoanThu).no > 0).length;
     Modal.confirm({
       title: `Duyệt thu ${chonChoDuyet.length} học viên?`,
-      width: 460,
+      width: 500,
       content: (
         <div>
-          Tổng tiền: <b>{fmtTien(tong)}</b>.
+          <div>Khoản thu: <b>{tenKhoan(khoanThu)}</b></div>
+          <div>Thu lần này: <b style={{ color: C.success }}>{fmtTien(tong)}</b></div>
+          {no > 0 && <div>Chuyển công nợ: <b className="text-orange-600">{fmtTien(no)}</b> ({soNo} học viên — khoản chưa tích)</div>}
           <div className="mt-1 text-slate-600">Hệ thống lập phiếu thu, in phiếu và <b>khoá dữ liệu</b> các hồ sơ này — tiếp sinh không sửa được nữa.</div>
         </div>
       ),
@@ -306,11 +370,11 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
           const phieu = [];
           let soHv = 0;
           for (const [d, ds] of theoDot(chonChoDuyet, ct.dot)) {
-            const r = await ktDuyetDot(d.id, ds.map((x) => x.id));
+            const r = await ktDuyetDot(d.id, ds.map((x) => x.id), khoanThu);
             soHv += r.data.vua_duyet.length;
             if (r.data.phieu_chung) phieu.push({ phieu: r.data.phieu_chung, dot: r.data.dot });
           }
-          message.success(`Đã duyệt thu ${soHv} học viên${phieu.length ? ` — phiếu thu ${phieu.map((x) => x.phieu.so_phieu).join(", ")}` : ""}`);
+          message.success(`Đã duyệt thu ${soHv} học viên${phieu.length ? ` — phiếu thu ${phieu.map((x) => x.phieu.so_phieu).join(", ")}` : ""}${no > 0 ? ` — ${fmtTien(no)} chuyển công nợ` : ""}`);
           if (phieu.length === 1) inHtml(phieuThuDotHtml(phieu[0].phieu, phieu[0].dot));
           else if (phieu.length > 1) inHtml(phieuThuDotNhieuHtml(phieu));
           lamMoi();
@@ -363,13 +427,16 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     const nhom = new Map();
     for (const r of ds) {
       for (const p of r.phieu_thu) {
-        const g = nhom.get(p.so_phieu) || { so_phieu: p.so_phieu, created_at: p.created_at, nguoi_thu: p.nguoi_thu, so_tien: 0, ho_so: [] };
+        const g = nhom.get(p.so_phieu) || { so_phieu: p.so_phieu, created_at: p.created_at, nguoi_thu: p.nguoi_thu, so_tien: 0, ho_so: [], _p: [] };
         g.so_tien += p.so_tien;
         g.ho_so.push({ ...r, so_tien_thu: p.so_tien });
+        g._p.push(p);
         nhom.set(p.so_phieu, g);
       }
     }
-    const list = [...nhom.values()].sort((a, b) => a.so_phieu.localeCompare(b.so_phieu));
+    const list = [...nhom.values()]
+      .map(({ _p, ...g }) => ({ ...g, khoan: khoanPhieu(_p).map((k) => KHOAN.find((x) => x.key === k).label) }))
+      .sort((a, b) => a.so_phieu.localeCompare(b.so_phieu));
     inHtml(phieuThuDotNhieuHtml(list.map((phieu) => ({ phieu, dot: dotCua(phieu.ho_so[0]) }))));
   };
 
@@ -388,7 +455,13 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       "Khoá học": tenKhoa(r),
       "Học phí theo bảng giá": r.gia_goc ?? "",
       "Giảm trừ": r.giam_tru || 0,
+      "Phí SK": r.phi_kham || 0,
+      "Phí SH": r.phi_sh || 0,
+      "Phí GPLX": r.phi_gplx || 0,
+      "Phí khác": r.phi_khac || 0,
       "Phải thu": r.so_tien ?? "",
+      "Đã thu / Thu lần này": r.kt_duyet_at ? r.da_thu || 0 : tachThu(r, khoanThu).thu ?? "",
+      "Công nợ": r.kt_duyet_at ? TAT_CA_KHOAN.reduce((t, k) => t + (r.con_no_khoan?.[k] || 0), 0) : tachThu(r, khoanThu).no,
       "Trạng thái": r.kt_bo_hoc_at ? "Đã duyệt bỏ học" : r.bao_bo_hoc ? "Bỏ học - chờ duyệt" : r.kt_duyet_at ? "Đã duyệt" : "Chờ duyệt",
       "Thời gian duyệt": r.kt_bo_hoc_at || r.kt_duyet_at ? dayjs(r.kt_bo_hoc_at || r.kt_duyet_at).format("HH:mm DD/MM/YYYY") : "",
       "Số phiếu thu": (r.phieu_thu || []).map((p) => p.so_phieu).join(", "),
@@ -411,9 +484,23 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
     { title: "Khóa học", width: 110, render: (_, r) => tenKhoa(r) },
-    { title: "Học phí", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.bo_hoc ? (
+    { title: "Phải thu", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.bo_hoc ? (
       <div className="whitespace-nowrap leading-tight">0 đ{r.bo_hoc_so_tien_cu ? <div className="text-[11px] line-through" style={{ color: C.sub }}>{fmtTien(r.bo_hoc_so_tien_cu)}</div> : null}</div>
     ) : v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
+    {
+      title: "Thu / Công nợ", width: 140, align: "right",
+      render: (_, r) => {
+        if (r.bo_hoc || r.so_tien === null) return <span style={{ color: C.sub }}>—</span>;
+        const thu = r.kt_duyet_at ? r.da_thu || 0 : tachThu(r, khoanThu).thu;
+        const no = r.kt_duyet_at ? TAT_CA_KHOAN.reduce((t, k) => t + (r.con_no_khoan?.[k] || 0), 0) : tachThu(r, khoanThu).no;
+        return (
+          <div className="whitespace-nowrap leading-tight">
+            <b style={{ color: C.success }}>{fmtTien(thu)}</b>
+            {no > 0 && <div className="text-[12px] font-semibold text-orange-600">nợ {fmtTien(no)}</div>}
+          </div>
+        );
+      },
+    },
     {
       title: "Trạng thái", width: 130, align: "center",
       render: (_, r) =>
@@ -594,9 +681,29 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                   </div>
                 ) : (
                 <div className="p-3">
+                  {ct?.cho_duyet > 0 && (
+                    <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2" style={{ borderColor: C.border, background: C.bg2 }}>
+                      <span className="mr-1 text-[15px] font-bold" style={{ color: C.title }}>Khoản thu lần này:</span>
+                      {KHOAN.map((k) => {
+                        const on = khoanThu.includes(k.key);
+                        return (
+                          <button key={k.key} type="button" onClick={() => doiKhoan(k.key)} aria-pressed={on}
+                            className="flex h-9 items-center gap-2 rounded-lg border-2 px-3 text-[14.5px] font-semibold transition"
+                            style={on ? { background: C.success, borderColor: C.success, color: "#fff" } : { background: "#fff", borderColor: C.border, color: C.sub }}>
+                            <span className="flex h-4 w-4 items-center justify-center rounded border text-[10px]"
+                              style={{ borderColor: on ? "#fff" : "#94A3B8", background: on ? "#fff" : "transparent", color: C.success }}>
+                              {on && <FaCheck />}
+                            </span>
+                            {k.label}
+                          </button>
+                        );
+                      })}
+                      <span className="ml-auto text-[13px]" style={{ color: C.sub }}>Khoản chưa tích <b className="text-orange-600">chuyển vào công nợ</b></span>
+                    </div>
+                  )}
                   <Table rowKey="id" size="small" columns={columns} dataSource={rowsTrang} loading={isFetching} pagination={false}
                     locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={loc === "cho_duyet" ? "Đã duyệt hết học viên trong đợt — xem tab “Phiếu thu đã thu”" : "Không có học viên"} /> }}
-                    scroll={{ x: 780 }}
+                    scroll={{ x: 920 }}
                     rowSelection={{ selectedRowKeys: checked, onChange: (keys) => {
                       // giữ lựa chọn của các trang khác
                       const trangIds = rowsTrang.map((r) => r.id);
@@ -613,7 +720,11 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                   <div className="mt-3 flex flex-wrap items-center gap-3">
                     <span className="text-[15px]" style={{ color: C.title }}>
                       Đã chọn: <b>{chon.length}</b> / {all.length} học viên
-                      {chonChoDuyet.length > 0 && <> — chờ duyệt: <b style={{ color: C.success }}>{fmtTien(chonChoDuyet.reduce((s, r) => s + (r.so_tien || 0), 0))}</b></>}
+                      {chonChoDuyet.length > 0 && (() => {
+                        const thu = chonChoDuyet.reduce((s, r) => s + (tachThu(r, khoanThu).thu || 0), 0);
+                        const no = chonChoDuyet.reduce((s, r) => s + tachThu(r, khoanThu).no, 0);
+                        return <> — thu lần này: <b style={{ color: C.success }}>{fmtTien(thu)}</b>{no > 0 && <> · công nợ: <b className="text-orange-600">{fmtTien(no)}</b></>}</>;
+                      })()}
                     </span>
                     <div className="ml-auto flex items-center gap-1.5">
                       <button type="button" className={navBtn} style={{ color: C.title, borderColor: C.border }} disabled={trang <= 1} onClick={() => setPage((p) => ({ ...p, page: 1 }))}><FaAnglesLeft /></button>
@@ -633,7 +744,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                 <div className="flex items-center gap-2.5 px-4 py-3 text-[17px] font-bold text-white" style={{ background: HEAD }}>
                   <FaUser /> Thông tin học viên
                 </div>
-                <div className="p-4"><ThongTin row={selected} /></div>
+                <div className="p-4"><ThongTin row={selected} khoan={khoanThu} /></div>
               </div>
             </div>
 

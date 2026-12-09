@@ -9,7 +9,10 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { getXlDauMoi, getXlChiTietDauMoi, xlLuuDauMoi, xlDoiDauMoi, xlThemVaoLop, xlBoCtv, errMsg } from "../../apis/apiTiepSinh";
+import { getXlDauMoi, getXlChiTietDauMoi, xlLuuDauMoi, xlDoiDauMoi, xlThemVaoLop, xlBoCtv, xlXoaHocVienCtv, errMsg } from "../../apis/apiTiepSinh";
+import SuaHocVienCtvModal from "./SuaHocVienCtvModal";
+import AnhHocVien from "./AnhHocVien";
+import ChiTietHocVienModal from "../ke-toan/ChiTietHocVienModal";
 import { fmtDate, fmtDateTime } from "../tiep-sinh/tiepSinhShared";
 import { C, SHADOW, TABLE_HEAD, tenLop } from "./xepLopShared";
 
@@ -138,6 +141,8 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
   const [nhacThu, setNhacThu] = useState(null); // nội dung tin nhắc thu
   const [doi, setDoi] = useState(null); // { ten } — đổi đầu mối cho HV đang chọn
   const [dangLam, setDangLam] = useState(false);
+  const [suaHv, setSuaHv] = useState(null); // id học viên đang sửa
+  const [xemHv, setXemHv] = useState(null); // id học viên xem chi tiết (double-click)
 
   const { data: dsRes, isFetching: dsLoading } = useQuery({ queryKey: ["xl-dau-moi"], queryFn: getXlDauMoi, enabled: open, staleTime: 0 });
   const dsDm = useMemo(() => dsRes?.data?.data || [], [dsRes]);
@@ -264,6 +269,34 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     onOk: () => doiDauMoi(""),
   }));
 
+  // Xoá hẳn học viên (dữ liệu nhập sai / trùng): chỉ khi kế toán chưa thu, chưa vào lớp
+  const xoaHocVien = () => canChon(() => {
+    const ds = dsChon;
+    Modal.confirm({
+      title: `Xoá ${ds.length} học viên?`,
+      width: 520,
+      content: (
+        <div>
+          <div className="mb-1 max-h-40 overflow-y-auto">{ds.map((h) => `${h.ho_ten} (${h.ma_ho_so})`).join(", ")}</div>
+          <div className="text-slate-600">Hồ sơ bị xoá khỏi hệ thống (rút khỏi đợt gửi kế toán nếu đã gửi). Không xoá được học viên đã có phiếu thu / kế toán đã duyệt / đang trong lớp.</div>
+        </div>
+      ),
+      okText: "Xoá học viên", okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          const r = await xlXoaHocVienCtv(ds.map((h) => h.id));
+          const { da_xoa: daXoa = [], loi = [] } = r?.data || {};
+          message.success(`Đã xoá ${daXoa.length} học viên`);
+          if (loi.length) Modal.warning({ title: `${loi.length} học viên không xoá được`, content: <ul className="list-disc pl-5">{loi.map((x) => <li key={x}>{x}</li>)}</ul> });
+          setChecked([]);
+          lamMoi();
+        } catch (e) {
+          message.error(errMsg(e, "Không xoá được học viên"));
+        }
+      },
+    });
+  });
+
   const xoaDm = () => Modal.confirm({
     title: `Bỏ "${dm.ten}" khỏi danh sách CTV?`,
     content: "Học viên của CTV này vẫn giữ nguyên đầu mối, chỉ không hiện trong màn Quản lý CTV nữa. Thêm lại CTV cùng tên sẽ giữ mã cũ.",
@@ -311,6 +344,7 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
   };
   const COT_HV = [
     { title: "STT", width: 56, align: "center", render: (_, __, i) => i + 1 },
+    { title: "Ảnh", width: 64, align: "center", render: (_, r) => <AnhHocVien hv={r} size={36} /> },
     { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 160 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 180, ellipsis: true },
     { title: "CCCD", dataIndex: "cccd", width: 135 },
@@ -318,6 +352,16 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     { title: "Trạng thái thu phí", dataIndex: "trang_thai_thu", width: 150, align: "center", render: (v) => <Tag m={THU[v]} /> },
     { title: "Trạng thái đào tạo", dataIndex: "trang_thai_dao_tao", width: 150, align: "center", render: (v) => <Tag m={DAO_TAO[v]} /> },
     { title: "Ngày vào lớp", dataIndex: "xep_lop_at", width: 120, align: "center", render: (v, r) => (v ? <Tooltip title={r.lop}>{fmtDate(v)}</Tooltip> : "–") },
+    {
+      title: "Sửa", width: 64, align: "center", fixed: "right",
+      render: (_, r) => (
+        <Tooltip title="Sửa thông tin học viên">
+          <button type="button" aria-label="Sửa thông tin học viên" onClick={(e) => { e.stopPropagation(); setSuaHv(r.id); }}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-white transition hover:bg-blue-50"
+            style={{ borderColor: C.border, color: C.primary }}><FaPenToSquare /></button>
+        </Tooltip>
+      ),
+    },
   ];
 
   const nutDuoi = "flex h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border bg-white px-4 text-[14.5px] font-semibold transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0";
@@ -492,9 +536,9 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
                         prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} className="min-w-[240px] flex-1" />
                     </div>
                     <div className="min-h-0 flex-1 overflow-hidden">
-                      <Table {...bangProps} columns={COT_HV} dataSource={hvLoc} loading={ctLoading} scroll={{ x: 1000, y: "calc(min(900px, 92vh) - 520px)" }}
+                      <Table {...bangProps} columns={COT_HV} dataSource={hvLoc} loading={ctLoading} scroll={{ x: 1134, y: "calc(min(900px, 92vh) - 520px)" }}
                         rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 48 }}
-                        onRow={(r) => ({ onClick: () => setChecked((c) => (c.includes(r.id) ? c.filter((x) => x !== r.id) : [...c, r.id])), className: "cursor-pointer" })}
+                        onRow={(r) => ({ onClick: () => setChecked((c) => (c.includes(r.id) ? c.filter((x) => x !== r.id) : [...c, r.id])), onDoubleClick: () => setXemHv(r.id), className: "cursor-pointer" })}
                         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có học viên" /> }} />
                     </div>
                   </>
@@ -550,7 +594,7 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
 
                 {/* Thao tác */}
                 {["hoc_vien", "cong_no"].includes(tab) && (
-                  <div className="flex shrink-0 items-center gap-2.5 overflow-x-auto pt-1">
+                  <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 pt-1">
                     <label className="flex shrink-0 cursor-pointer items-center gap-2 pr-2 text-[15px]" style={{ color: C.text }}>
                       <Checkbox checked={checked.length > 0 && checked.length === (tab === "cong_no" ? congNo : hvLoc).length}
                         indeterminate={checked.length > 0 && checked.length < (tab === "cong_no" ? congNo : hvLoc).length}
@@ -570,9 +614,17 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
                     <button type="button" onClick={() => canChon(() => setDoi({ ten: "" }))} disabled={!checked.length} className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar }}>
                       <FaPeopleArrows style={{ color: C.sub }} /> Đổi CTV
                     </button>
+                    <button type="button" onClick={() => setSuaHv(checked[0])} disabled={checked.length !== 1} className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar }}
+                      title={checked.length > 1 ? "Chọn 1 học viên để sửa" : undefined}>
+                      <FaPenToSquare style={{ color: C.primary }} /> Sửa thông tin
+                    </button>
                     <button type="button" onClick={xoaKhoiDauMoi} disabled={!checked.length || dm.ten === MAC_DINH} className={nutDuoi}
                       style={{ borderColor: "#F7B4B4", background: "#FFF5F5", color: C.danger }}>
-                      <FaTrashCan /> Xóa khỏi CTV
+                      <FaPeopleArrows /> Xóa khỏi CTV
+                    </button>
+                    <button type="button" onClick={xoaHocVien} disabled={!checked.length} className={nutDuoi}
+                      style={{ borderColor: C.danger, background: C.danger, color: "#fff" }}>
+                      <FaTrashCan /> Xóa học viên
                     </button>
                   </div>
                 )}
@@ -581,6 +633,9 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
           )}
         </div>
       </div>
+
+      <ChiTietHocVienModal id={xemHv} open={!!xemHv} onClose={() => setXemHv(null)} />
+      <SuaHocVienCtvModal id={suaHv} onClose={() => setSuaHv(null)} onSaved={() => { setSuaHv(null); lamMoi(); }} />
 
       <SuaDauMoiModal open={sua.open} dm={sua.dm} goiYNv={goiYNv} onClose={() => setSua({ open: false, dm: null })}
         onSaved={(ten) => { setSua({ open: false, dm: null }); setChon(ten); lamMoi(); }} />

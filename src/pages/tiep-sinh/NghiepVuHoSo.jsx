@@ -8,7 +8,7 @@ import { SwapOutlined, SyncOutlined, HeartOutlined, StopOutlined, TagsOutlined }
 import {
   getDanhSachHoSo, getCauHinhTiepSinh, chuyenHocPhiHoSo, chuyenHangHoSo, chuyenPhiKhamHoSo, boHocHoSo, chietKhauHoSo, errMsg,
 } from "../../apis/apiTiepSinh";
-import { LOAI_HINH_OPTIONS, KHAM_SK_TRUNG_TAM, tinhPhaiThu, fmtTien, fmtDate } from "./tiepSinhShared";
+import { LOAI_HINH_OPTIONS, KHAM_SK_TRUNG_TAM, tinhPhaiThu, giaHoSo, fmtTien, fmtDate } from "./tiepSinhShared";
 import { ChietKhauModal } from "./ChietKhau";
 
 const MONEY = {
@@ -211,7 +211,7 @@ function ChuyenPhiKhamModal({ hs, open, onClose, onDone }) {
       onOk={ok} okButtonProps={{ loading, disabled: hinhThuc === "chuyen" && !den }} destroyOnHidden>
       <TomTat hs={hs} />
       <Alert className="!mb-3" type="info" showIcon
-        message={`Học viên đã tự khám sức khoẻ — phí khám ${fmtTien(Number(cfg.phi_kham_suc_khoe) || 0)} đã đóng sẽ được hoàn lại hoặc chuyển cho học viên khác. Hồ sơ này chuyển sang "Tự khám - tự nộp".`} />
+        message={`Học viên đã tự khám sức khoẻ — phí khám ${fmtTien(Number(giaHoSo(cfg, hs).phi_kham_suc_khoe) || 0)} đã đóng sẽ được hoàn lại hoặc chuyển cho học viên khác. Hồ sơ này chuyển sang "Tự khám - tự nộp".`} />
       <Field label="Xử lý tiền dư">
         <Radio.Group value={hinhThuc} onChange={(e) => setHinhThuc(e.target.value)}
           options={[{ value: "chuyen", label: "Chuyển sang học viên khác" }, { value: "hoan", label: "Hoàn tiền cho học viên" }]} />

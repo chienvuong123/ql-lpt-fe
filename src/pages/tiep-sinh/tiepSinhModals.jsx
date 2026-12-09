@@ -1,23 +1,13 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, DatePicker, Empty, Form, Input, InputNumber, Modal, QRCode, Spin, Tabs, Upload, message } from "antd";
+import { Button, DatePicker, Empty, Form, Input, Modal, QRCode, Spin, Tabs, Upload, message } from "antd";
 import { SyncOutlined, SettingOutlined, DownloadOutlined, InboxOutlined } from "@ant-design/icons";
 import { FaDesktop } from "react-icons/fa";
 import dayjs from "dayjs";
 import {
   getCauHinhTiepSinh, luuCauHinhTiepSinh, dongBoGoogleSheetTiepSinh, importExcelTiepSinh, errMsg,
 } from "../../apis/apiTiepSinh";
-import { BLUE, BLUE_DARK, LOAI_HINH_OPTIONS } from "./tiepSinhShared";
-
-const MONEY = {
-  className: "!w-full",
-  min: 0,
-  step: 100000,
-  addonAfter: "đ",
-  placeholder: "VD: 2.500.000",
-  formatter: (v) => (v === undefined || v === null || v === "" ? "" : String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".")),
-  parser: (v) => String(v || "").replace(/[^\d]/g, ""),
-};
+import { BLUE, BLUE_DARK } from "./tiepSinhShared";
 
 // ─── Modal cấu hình / đồng bộ / QR ─────────────────────────────
 export function CauHinhModal({ open, onClose }) {
@@ -59,19 +49,8 @@ export function CauHinhModal({ open, onClose }) {
         <Form.Item name="apps_script_key" label="Mã bí mật Apps Script (giống KEY trong script)">
           <Input.Password placeholder="KEY" />
         </Form.Item>
-        <div className="mb-2 mt-1 font-semibold" style={{ color: BLUE_DARK }}>Bảng giá — số tiền phải thu (VNĐ)</div>
-        <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
-          {LOAI_HINH_OPTIONS.map((o) => (
-            <Form.Item key={o.giaKey} name={o.giaKey} label={o.label}>
-              <InputNumber {...MONEY} />
-            </Form.Item>
-          ))}
-          <Form.Item name="phi_kham_suc_khoe" label="Phí khám sức khoẻ (khám theo lịch trung tâm)">
-            <InputNumber {...MONEY} />
-          </Form.Item>
-          <Form.Item name="giam_tru_gplx" label="Giảm trừ học phí khi HV đã có GPLX ô tô">
-            <InputNumber {...MONEY} />
-          </Form.Item>
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-[13px] text-slate-600">
+          Bảng giá học phí, phí khám sức khoẻ và giảm trừ GPLX do <b>Phòng Kế toán</b> cài đặt (màn Kế toán → <b>Cài đặt giá</b>).
         </div>
       </Form>
     </Modal>

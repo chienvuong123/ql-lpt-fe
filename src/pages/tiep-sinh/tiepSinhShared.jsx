@@ -80,27 +80,65 @@ export function tinhPhaiThu(hs, cfg = {}) {
   return t;
 }
 
-function tinhPhaiThuGoc(hs, cfg) {
+/**
+ * Bảng giá theo thời gian áp dụng (Phòng Kế toán cài đặt): biểu giá có tu_ngay <= ngày khai hồ sơ <= den_ngay (trống = chưa có thời hạn).
+ * cfg.bang_gia = các biểu giá; không có -> dùng giá phẳng trong cfg (dữ liệu cũ).
+ */
+export function giaTheoNgay(cfg = {}, ngay, loai = "moto") {
+  if (!Array.isArray(cfg.bang_gia)) return cfg;
+  const d = String(ngay || dayjs().format("YYYY-MM-DD")).slice(0, 10);
+  return cfg.bang_gia.find((b) => (b.loai || "moto") === loai && b.tu_ngay <= d && (!b.den_ngay || b.den_ngay >= d)) || {};
+}
+/** Giá áp dụng cho hồ sơ: bảng giá mô tô / ô tô theo hạng, tại ngày học viên khai hồ sơ (hồ sơ mới -> hôm nay) */
+export const giaHoSo = (cfg, hs) =>
+  giaTheoNgay(cfg, hs?.thoi_gian_khai || hs?.created_at, loaiHinhMeta(hs?.loai_hinh)?.oto ? "oto" : "moto");
+
+/**
+ * Chi tiết khoản thu của biểu giá: { khoan: [bật], hang: { gia_a1: { hoc_phi, phi_sk, phi_sh, phi_gplx, phi_khac } }, giam_tru_gplx }.
+ * Biểu giá cũ (chỉ cột gia_* + phi_kham_suc_khoe) -> Học phí + Phí SK.
+ */
+function chiTietBangGia(b = {}) {
+  let ct = b.chi_tiet;
+  if (typeof ct === "string") {
+    try { ct = JSON.parse(ct); } catch { ct = null; }
+  }
+  if (ct && Array.isArray(ct.khoan) && ct.hang) return ct;
+  if (!LOAI_HINH_OPTIONS.some((o) => b[o.giaKey] !== undefined) && b.phi_kham_suc_khoe === undefined) return null; // không có biểu giá
+  const hang = Object.fromEntries(LOAI_HINH_OPTIONS.map((o) => [o.giaKey, { hoc_phi: soTien(b[o.giaKey]), phi_sk: soTien(b.phi_kham_suc_khoe) }]));
+  return { khoan: ["hoc_phi", "phi_sk"], hang, giam_tru_gplx: soTien(b.giam_tru_gplx) };
+}
+
+function tinhPhaiThuGoc(hs, rawCfg) {
+  const ct = chiTietBangGia(giaHoSo(rawCfg, hs));
   const meta = loaiHinhMeta(hs.loai_hinh);
-  const giaGoc = meta ? soTien(cfg[meta.giaKey]) : null;
+  const h = meta && ct ? ct.hang?.[meta.giaKey] || {} : null;
+  const bat = (k) => !!ct?.khoan?.includes(k);
+  // Học phí: tắt -> 0; bật mà hạng chưa có giá / chưa có biểu giá -> null (chưa có giá)
+  const giaGoc = !h ? null : bat("hoc_phi") ? soTien(h.hoc_phi) : 0;
   // HV mô tô đã có GPLX ô tô -> giảm trừ học phí theo bảng giá (không áp dụng khi học ô tô)
   const coGiamTru = !!hs.gplx_hang && !meta?.oto;
-  const giamTru = coGiamTru ? soTien(cfg.giam_tru_gplx) || 0 : 0;
+  const giamTru = coGiamTru ? soTien(ct?.giam_tru_gplx) || 0 : 0;
   const hocPhi = giaGoc === null ? null : Math.max(0, giaGoc - giamTru);
-  const phiKham = hs.kham_suc_khoe === KHAM_SK_TRUNG_TAM ? soTien(cfg.phi_kham_suc_khoe) : 0;
+  // Phí SK chỉ thu khi khám theo lịch trung tâm; các khoản khác bật mà để trống = 0
+  const phiKham = hs.kham_suc_khoe === KHAM_SK_TRUNG_TAM && bat("phi_sk") ? soTien(h?.phi_sk) || 0 : 0;
+  const phiSh = bat("phi_sh") ? soTien(h?.phi_sh) || 0 : 0;
+  const phiGplx = bat("phi_gplx") ? soTien(h?.phi_gplx) || 0 : 0;
+  const phiKhac = bat("phi_khac") ? soTien(h?.phi_khac) || 0 : 0;
+  const phiThem = phiSh + phiGplx + phiKhac;
   const nhapTay = soTien(hs.tong_thu);
   // Tiền HV khác chuyển sang (chuyển học phí / phí khám) -> trừ vào số còn phải thu
   const duocChuyen = Number(hs.tien_duoc_chuyen) || 0;
   // Chiết khấu (giảm trừ lệ phí do tiếp sinh / kế toán nhập)
   const chietKhau = Number(hs.chiet_khau) || 0;
   const conLai = (tong) => (tong === null ? null : tong - duocChuyen - chietKhau);
-  if (nhapTay !== null) return { tong: nhapTay, hocPhi, phiKham, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
-  const thieuGia = hocPhi === null || phiKham === null;
-  const tong = thieuGia ? null : hocPhi + phiKham;
+  const khoan = { phiKham, phiSh, phiGplx, phiKhac };
+  if (nhapTay !== null) return { tong: nhapTay, hocPhi, ...khoan, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
+  const thieuGia = hocPhi === null;
+  const tong = thieuGia ? null : hocPhi + phiKham + phiThem;
   return {
-    tong, hocPhi, phiKham, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
+    tong, hocPhi, ...khoan, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
     giamTru: giaGoc === null ? 0 : giaGoc - hocPhi,
-    chuaCaiGiamTru: coGiamTru && !soTien(cfg.giam_tru_gplx),
+    chuaCaiGiamTru: coGiamTru && !soTien(ct?.giam_tru_gplx),
   };
 }
 

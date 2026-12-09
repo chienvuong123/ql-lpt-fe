@@ -73,7 +73,7 @@ export const ktChietKhau = (id, body) => unwrap(api.put(`/ke-toan/ho-so/${id}/ch
 // Đợt gửi từ tiếp sinh: kế toán duyệt thu theo đợt (duyệt xong -> khoá dữ liệu hồ sơ)
 export const getKtDot = () => unwrap(api.get("/ke-toan/dot"));
 export const getKtChiTietDot = (id) => unwrap(api.get(`/ke-toan/dot/${id}`));
-export const ktDuyetDot = (id, ids) => unwrap(api.post(`/ke-toan/dot/${id}/duyet`, { ids }));
+export const ktDuyetDot = (id, ids, khoan) => unwrap(api.post(`/ke-toan/dot/${id}/duyet`, { ids, khoan }));
 export const ktDuyetBoHoc = (id, ids, ghi_chu) => unwrap(api.post(`/ke-toan/dot/${id}/duyet-bo-hoc`, { ids, ghi_chu }));
 // Đào tạo — xếp lớp học viên (chỉ HV kế toán đã thu đủ tiền)
 export const getXlDuDieuKien = (params) => unwrap(api.get("/xep-lop/du-dieu-kien", { params }));
@@ -98,6 +98,8 @@ export const getXlDauMoi = () => unwrap(api.get("/xep-lop/dau-moi"));
 export const xlLuuDauMoi = (body) => unwrap(api.put("/xep-lop/dau-moi", body));
 export const getXlChiTietDauMoi = (ten) => unwrap(api.get("/xep-lop/dau-moi/chi-tiet", { params: { ten } }));
 export const xlDoiDauMoi = (ids, dau_moi) => unwrap(api.post("/xep-lop/dau-moi/doi", { ids, dau_moi }));
+export const xlSuaHocVienCtv = (id, body) => unwrap(api.put(`/xep-lop/dau-moi/hoc-vien/${id}`, body));
+export const xlXoaHocVienCtv = (ids) => unwrap(api.post("/xep-lop/dau-moi/xoa-hoc-vien", { ids }));
 export const xlBoCtv = (ten) => unwrap(api.post("/xep-lop/dau-moi/bo-ctv", { ten }));
 export const xlQuetQr = (id, ma, extra = {}) => unwrap(api.post(`/xep-lop/lop/${id}/quet`, { ma, ...extra }));
 export const xlBoKhoiLop = (id, ids) => unwrap(api.post(`/xep-lop/lop/${id}/bo`, { ids }));
@@ -108,6 +110,12 @@ export const lhvSua = (id, body) => unwrap(api.put(`/xep-lop/hoc-vien/${id}`, bo
 export const lhvDaoTao = (lopId, ids, trang_thai) => unwrap(api.post(`/xep-lop/lop/${lopId}/dao-tao`, { ids, trang_thai }));
 export const lhvChuyenLop = (lopId, ids, lop_moi) => unwrap(api.post(`/xep-lop/lop/${lopId}/chuyen-lop`, { ids, lop_moi }));
 // Danh sách giáo viên (nhập file XML DSGV của Sở)
+// Bảng giá theo thời gian áp dụng (Phòng Kế toán)
+export const getBangGia = () => unwrap(api.get("/ke-toan/bang-gia"));
+export const getLichSuBangGia = (params) => unwrap(api.get("/ke-toan/bang-gia/lich-su", { params }));
+export const themBangGia = (body) => unwrap(api.post("/ke-toan/bang-gia", body));
+export const suaBangGia = (id, body) => unwrap(api.put(`/ke-toan/bang-gia/${id}`, body));
+export const xoaBangGia = (id) => unwrap(api.delete(`/ke-toan/bang-gia/${id}`));
 export const getGiaoVien = (params) => unwrap(api.get("/giao-vien", { params }));
 export const anhGiaoVienUrl = (id, v) => `${baseURL}/tiep-sinh/giao-vien/${id}/anh${v ? `?v=${encodeURIComponent(v)}` : ""}`;
 export const nhapXmlGiaoVien = (file, onProgress) => {
