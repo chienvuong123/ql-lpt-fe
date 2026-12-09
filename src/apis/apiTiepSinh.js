@@ -142,4 +142,6 @@ export const tdTuDongGhep = (id) => unwrap(api.post(`/tien-do/lop/${id}/tu-dong-
 export const getTdUngVien = (id, search) => unwrap(api.get(`/tien-do/lop/${id}/ung-vien`, { params: { search } }));
 /** body: { kieu: "thay", cu, moi } | { kieu: "them", ids } | { kieu: "bo", ids } */
 export const tdDieuChinhHv = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/hoc-vien`, body));
+/** Đào tạo gửi kế toán sau khi nhập DS hàng loạt (đợt mã DT...) */
+export const xlGuiKeToan = (body) => unwrap(api.post("/xep-lop/gui-ke-toan", body));
 export const tdXacThuc = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/xac-thuc`, { huy }));

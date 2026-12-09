@@ -11,7 +11,7 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { ocrAnhCccd, taoHoSo, getDauMoiTiepSinh, getXlDauMoi, errMsg } from "../../apis/apiTiepSinh";
+import { ocrAnhCccd, taoHoSo, getDauMoiTiepSinh, getXlDauMoi, xlGuiKeToan, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, useNow, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TRUNG_TAM, hangTuLoaiHinh, DAU_MOI_MAC_DINH, boDau } from "./tiepSinhShared";
 
 const C = {
@@ -256,7 +256,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       content: (
         <div className="text-[14px]">
           <div>Áp dụng chung: <b>{chung.loai_hinh}</b> · {chung.kham_suc_khoe} · {nhanDm} <b>{chung.dau_moi || DAU_MOI_MAC_DINH}</b></div>
-          {vaoKhoa && <div className="mt-1 font-semibold text-purple-700">Lưu xong, toàn bộ học viên được đưa vào danh sách Vào khóa.</div>}
+          {vaoKhoa && <div className="mt-1 font-semibold text-purple-700">Lưu xong, toàn bộ học viên được đưa vào danh sách Vào khóa và tự gửi lên kế toán (bên gửi: Đào tạo).</div>}
           {canKt > 0 && <div className="mt-1 text-orange-600">{canKt} hồ sơ đang “Cần kiểm tra” — vẫn lưu, NV bổ sung sau ở màn Tiếp nhận hồ sơ.</div>}
           {thieuTen.length > 0 && <div className="mt-1 text-red-500">{thieuTen.length} ảnh chưa có họ tên — bỏ qua.</div>}
           {chung.bo_trung && ds.some((x) => x.trang_thai === "trung") && <div className="mt-1 text-slate-600">Bỏ qua ảnh trùng CCCD trong lô.</div>}
@@ -268,6 +268,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
         setDangLuu(true);
         let ok = 0;
         let loi = 0;
+        const daLuuIds = [];
         for (const it of luuDs) {
           capNhat(it.id, { trang_thai: "dang_luu" });
           try {
@@ -281,11 +282,23 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               da_doi_chieu_cccd: it.nguon === "qr",
               ...(vaoKhoa ? { vao_khoa: true } : {}),
             });
+            if (r?.data?.id) daLuuIds.push(r.data.id);
             capNhat(it.id, { trang_thai: "da_luu", ho_so_id: r?.data?.id, ma_ho_so: r?.data?.ma_ho_so, da_ton_tai: !!r?.data?.da_ton_tai, loi: null });
             ok += 1;
           } catch (e) {
             capNhat(it.id, { trang_thai: "luu_loi", loi: errMsg(e, "Lưu thất bại") });
             loi += 1;
+          }
+        }
+        // Đào tạo nhập DS hàng loạt -> tự gửi kế toán thành 1 đợt (mã DT...), kế toán biết bên gửi là Đào tạo
+        let dotKt = null;
+        if (vaoKhoa && daLuuIds.length) {
+          try {
+            const g = await xlGuiKeToan({ ids: daLuuIds, ghi_chu: `Nhập DS hàng loạt (Vào khóa)${chung.dau_moi ? ` — CTV ${chung.dau_moi}` : ""}` });
+            dotKt = g?.data;
+            qc.invalidateQueries({ queryKey: ["kt-dot"] });
+          } catch (e) {
+            message.error(errMsg(e, "Lưu xong nhưng chưa gửi được kế toán"));
           }
         }
         setDangLuu(false);
@@ -297,8 +310,9 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
           qc.invalidateQueries({ queryKey: ["xl-du-dk"] });
           qc.invalidateQueries({ queryKey: ["xl-dau-moi"] });
         }
-        if (loi) message.warning(`Đã lưu ${ok} hồ sơ, ${loi} hồ sơ lỗi`);
-        else message.success(`Đã lưu ${ok} hồ sơ`);
+        const guiKt = dotKt?.dot ? ` — đã gửi kế toán ${dotKt.dot.so_hv} hồ sơ (đợt ${dotKt.dot.ma_dot})` : "";
+        if (loi) message.warning(`Đã lưu ${ok} hồ sơ, ${loi} hồ sơ lỗi${guiKt}`);
+        else message.success(`Đã lưu ${ok} hồ sơ${guiKt}`, 6);
       },
     });
   };

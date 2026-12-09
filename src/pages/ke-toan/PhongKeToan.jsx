@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge, Checkbox, DatePicker, Empty, Input, Modal, Pagination, Popover, Select, Spin, Table, Tooltip, message } from "antd";
+import NguonGuiTag from "./NguonGuiTag";
 import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaFileExcel, FaClock,
   FaClipboardList, FaTags, FaGear, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
@@ -426,6 +427,7 @@ export default function PhongKeToan() {
   const [searchText, setSearchText] = useState(() => urlLoc.get("search") || "");
   const [search, setSearch] = useState(() => urlLoc.get("search") || "");
   const [dauMoi, setDauMoi] = useState(() => urlLoc.get("dau_moi") || undefined);
+  const [nguonGui, setNguonGui] = useState(); // tiep_sinh | dao_tao
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -479,7 +481,7 @@ export default function PhongKeToan() {
   const hvChoDuyet = dotChoDuyet.reduce((s, d) => s + d.cho_duyet, 0);
   const tk = tkRes?.data || {};
 
-  const params = useMemo(() => ({ tab, search: search || undefined, dau_moi: dauMoi, ...(khoang || {}), ...page }), [tab, search, dauMoi, page, khoang]);
+  const params = useMemo(() => ({ tab, search: search || undefined, dau_moi: dauMoi, nguon: nguonGui, ...(khoang || {}), ...page }), [tab, search, dauMoi, nguonGui, page, khoang]);
   const { data: listRes, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["kt-danh-sach", params],
     queryFn: () => getKtDanhSach(params),
@@ -538,6 +540,7 @@ export default function PhongKeToan() {
         "Địa chỉ": r.dia_chi || "",
         "Loại hình": r.loai_hinh || "",
         "Đầu mối": r.dau_moi || "",
+        "Bên gửi": r.nguon_gui === "dao_tao" ? "Đào tạo" : "Tiếp sinh",
         "Khoá học": tenKhoa(r),
         "Số tiền phải thu": r.phai_thu ?? "",
         "Đã thu": r.da_thu || 0,
@@ -584,6 +587,7 @@ export default function PhongKeToan() {
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
+    { key: "nguon_gui", title: "Bên gửi", width: 100, align: "center", render: (v) => <NguonGuiTag v={v} /> },
     { key: "hang", title: "Hạng", width: 62, align: "center" },
     {
       key: "phai_thu", title: "Phải thu", width: 130, align: "right",
@@ -721,6 +725,9 @@ export default function PhongKeToan() {
               <div className="ml-auto flex items-center gap-2">
                 <ChonDauMoi style={{ width: 180, height: 40 }} value={dauMoi}
                   onChange={(v) => { setDauMoi(v); setPage((p) => ({ ...p, page: 1 })); }} />
+                <Select allowClear placeholder="Bên gửi" value={nguonGui} style={{ width: 130, height: 40 }}
+                  onChange={(v) => { setNguonGui(v); setPage((p) => ({ ...p, page: 1 })); }}
+                  options={[{ value: "tiep_sinh", label: "Tiếp sinh" }, { value: "dao_tao", label: "Đào tạo" }]} />
                 <div className="flex h-10 w-[300px] overflow-hidden rounded-lg border bg-white transition focus-within:border-[#0878F9]" style={{ borderColor: C.border }}>
                   <Input variant="borderless" allowClear placeholder="Tìm theo tên, CCCD, mã hồ sơ..." value={searchText}
                     className="!h-full flex-1 !text-[14px]"
