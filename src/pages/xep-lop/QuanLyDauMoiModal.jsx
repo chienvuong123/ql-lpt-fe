@@ -9,7 +9,7 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { getXlDauMoi, getXlChiTietDauMoi, xlLuuDauMoi, xlDoiDauMoi, xlThemVaoLop, xoaDauMoiTiepSinh, errMsg } from "../../apis/apiTiepSinh";
+import { getXlDauMoi, getXlChiTietDauMoi, xlLuuDauMoi, xlDoiDauMoi, xlThemVaoLop, xlBoCtv, errMsg } from "../../apis/apiTiepSinh";
 import { fmtDate, fmtDateTime } from "../tiep-sinh/tiepSinhShared";
 import { C, SHADOW, TABLE_HEAD, tenLop } from "./xepLopShared";
 
@@ -56,13 +56,15 @@ function IconDm({ ten, size = 46 }) {
   );
 }
 
-function The({ icon, label, value, color, bg, extra }) {
+// full: hiện đủ giá trị (số tiền), không cắt "…" — chữ tự nhỏ lại khi thẻ hẹp
+function The({ icon, label, value, color, bg, extra, full = false, className = "" }) {
   return (
-    <div className="flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3" style={{ borderColor: C.border, background: bg, boxShadow: SHADOW }}>
+    <div className={`flex min-w-0 items-center gap-3 rounded-2xl border px-4 py-3 ${className}`} style={{ borderColor: C.border, background: bg, boxShadow: SHADOW }}>
       <span className="text-[34px]" style={{ color }}>{icon}</span>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold" style={{ color: color === C.title ? C.text : color }}>{label}</div>
-        <div className="truncate text-[26px] font-extrabold leading-tight tabular-nums" style={{ color: color === C.success ? C.success : C.title }}>{value}</div>
+        <div className="text-[15px] font-semibold leading-snug" style={{ color: color === C.title ? C.text : color }}>{label}</div>
+        <div className={`font-extrabold leading-tight tabular-nums ${full ? "whitespace-nowrap text-[clamp(18px,1.45vw,26px)]" : "truncate text-[26px]"}`}
+          style={{ color: color === C.success ? C.success : C.title }} title={full ? String(value) : undefined}>{value}</div>
       </div>
       {extra}
     </div>
@@ -77,11 +79,11 @@ function SuaDauMoiModal({ open, dm, goiYNv, onClose, onSaved }) {
     if (open) setF(dm ? { ten: dm.ten, dien_thoai: dm.dien_thoai || "", nv_phu_trach: dm.nv_phu_trach || "", ghi_chu: dm.ghi_chu || "", han_thu: dm.han_thu || null } : { ten: "", dien_thoai: "", nv_phu_trach: "", ghi_chu: "", han_thu: null });
   }, [open, dm]);
   const luu = async () => {
-    if (!f.ten?.trim()) return message.warning("Nhập tên đầu mối");
+    if (!f.ten?.trim()) return message.warning("Nhập tên CTV");
     setSaving(true);
     try {
       await xlLuuDauMoi({ ...f, ten: f.ten.trim(), ten_cu: dm?.ten || null });
-      message.success(dm && dm.ten !== f.ten.trim() ? "Đã đổi tên đầu mối (cập nhật cả hồ sơ học viên)" : "Đã lưu đầu mối");
+      message.success(dm && dm.ten !== f.ten.trim() ? "Đã đổi tên CTV (cập nhật cả hồ sơ học viên)" : "Đã lưu CTV");
       onSaved(f.ten.trim());
     } catch (e) {
       message.error(errMsg(e, "Không lưu được"));
@@ -92,8 +94,8 @@ function SuaDauMoiModal({ open, dm, goiYNv, onClose, onSaved }) {
   const nhan = "mb-1 mt-3 block text-[13.5px] font-semibold";
   return (
     <Modal open={open} onCancel={onClose} onOk={luu} confirmLoading={saving} okText="Lưu" cancelText="Huỷ" destroyOnHidden width={520}
-      title={dm ? `Sửa đầu mối ${dm.ma || ""}` : "Thêm đầu mối"}>
-      <label className={nhan} style={{ color: C.text }}>Tên đầu mối / nguồn giới thiệu *</label>
+      title={dm ? `Sửa CTV ${dm.ma || ""}` : "Thêm CTV"}>
+      <label className={nhan} style={{ color: C.text }}>Tên cộng tác viên (CTV) *</label>
       <Input value={f.ten} disabled={dm?.ten === MAC_DINH} onChange={(e) => setF({ ...f, ten: e.target.value })} placeholder="VD: Nguyễn Văn Hải, Kênh Online, Công ty ABC" />
       <div className="grid grid-cols-2 gap-3">
         <div>
@@ -116,10 +118,14 @@ function SuaDauMoiModal({ open, dm, goiYNv, onClose, onSaved }) {
 }
 
 /**
- * Quản lý đầu mối: theo dõi học viên, công nợ và thu học phí theo từng đầu mối / nguồn giới thiệu.
+ * Quản lý CTV: theo dõi học viên, công nợ và thu học phí theo từng đầu mối / nguồn giới thiệu.
  * lop: lớp dự kiến đang chọn ở màn Vào khóa (để "Chuyển vào lớp").
  */
+// Chỉ tài khoản admin (Quản trị hệ thống, role_id = 1) được thêm / bỏ CTV — máy chủ cũng kiểm tra lại
+const laTaiKhoanAdmin = () => sessionStorage.getItem("role_id") === "1";
+
 export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
+  const laAdmin = laTaiKhoanAdmin();
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [tim, setTim] = useState("");
@@ -137,8 +143,8 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
   const dsDm = useMemo(() => dsRes?.data?.data || [], [dsRes]);
   const goiYNv = dsRes?.data?.goi_y_nv || [];
   useEffect(() => {
-    if (open && dsDm.length && !dsDm.some((d) => d.ten === chon)) setChon(dsDm[0].ten);
-  }, [open, dsDm, chon]);
+    if (open && dsRes && !dsDm.some((d) => d.ten === chon)) setChon(dsDm[0]?.ten ?? null);
+  }, [open, dsRes, dsDm, chon]);
 
   const { data: ctRes, isFetching: ctLoading } = useQuery({
     queryKey: ["xl-dau-moi", "chi-tiet", chon], queryFn: () => getXlChiTietDauMoi(chon), enabled: open && !!chon, staleTime: 0,
@@ -240,31 +246,32 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     setDangLam(true);
     try {
       const r = await xlDoiDauMoi(checked, ten);
-      message.success(`Đã chuyển ${checked.length} học viên sang đầu mối ${r?.data?.dau_moi || ten || MAC_DINH}`);
+      message.success(`Đã chuyển ${checked.length} học viên sang CTV ${r?.data?.dau_moi || ten || MAC_DINH}`);
       setChecked([]);
       setDoi(null);
       lamMoi();
     } catch (e) {
-      message.error(errMsg(e, "Không đổi được đầu mối"));
+      message.error(errMsg(e, "Không đổi được CTV"));
     } finally {
       setDangLam(false);
     }
   };
 
   const xoaKhoiDauMoi = () => canChon(() => Modal.confirm({
-    title: `Xoá ${dsChon.length} học viên khỏi đầu mối ${dm.ten}?`,
+    title: `Xoá ${dsChon.length} học viên khỏi CTV ${dm.ten}?`,
     content: `Học viên sẽ chuyển về đầu mối mặc định ${MAC_DINH} (trung tâm).`,
-    okText: "Xoá khỏi đầu mối", okButtonProps: { danger: true },
+    okText: "Xoá khỏi CTV", okButtonProps: { danger: true },
     onOk: () => doiDauMoi(""),
   }));
 
   const xoaDm = () => Modal.confirm({
-    title: `Xoá đầu mối "${dm.ten}"?`,
-    okText: "Xoá", okButtonProps: { danger: true },
+    title: `Bỏ "${dm.ten}" khỏi danh sách CTV?`,
+    content: "Học viên của CTV này vẫn giữ nguyên đầu mối, chỉ không hiện trong màn Quản lý CTV nữa. Thêm lại CTV cùng tên sẽ giữ mã cũ.",
+    okText: "Bỏ khỏi CTV", okButtonProps: { danger: true },
     onOk: async () => {
       try {
-        await xoaDauMoiTiepSinh(dm.ten);
-        message.success("Đã xoá đầu mối");
+        await xlBoCtv(dm.ten);
+        message.success("Đã bỏ khỏi danh sách CTV");
         setChon(null);
         lamMoi();
       } catch (e) {
@@ -278,7 +285,7 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dsDm.map((d, i) => ({
       STT: i + 1, "Mã": d.ma, "Đầu mối": d.ten, "SĐT": d.dien_thoai || "", "NV phụ trách": d.nv_phu_trach || "",
       "Tổng HV": d.tong, "Chưa thu": d.chua_thu, "Chờ xếp lớp": d.cho_xep, "Đã vào lớp": d.da_xep, "Hạn thu": fmtDate(d.han_thu) || "", "Ghi chú": d.ghi_chu || "",
-    }))), "Tổng hợp đầu mối");
+    }))), "Tổng hợp CTV");
     if (dm && hv.length) {
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hv.map((h, i) => ({
         STT: i + 1, "Mã hồ sơ": h.ma_ho_so, "Họ và tên": h.ho_ten, "Ngày sinh": fmtDate(h.ngay_sinh), CCCD: h.cccd || "", SĐT: h.dien_thoai || "",
@@ -333,16 +340,18 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
             <FaUsers />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Quản lý đầu mối</div>
-            <div className="text-[15px]" style={{ color: C.text }}>Theo dõi học viên, công nợ và thu học phí theo từng đầu mối/nguồn giới thiệu</div>
+            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Quản lý CTV</div>
+            <div className="text-[15px]" style={{ color: C.text }}>Theo dõi học viên, công nợ và thu học phí theo từng cộng tác viên (CTV) — đầu mối thuộc diện ưu tiên</div>
           </div>
-          <button type="button" onClick={() => setSua({ open: true, dm: null })} className={nutTren}
-            style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, borderColor: C.primary, color: "#fff", boxShadow: `0 6px 14px ${C.primary}44` }}>
-            <FaPlus /> Thêm đầu mối
-          </button>
+          {laAdmin && (
+            <button type="button" onClick={() => setSua({ open: true, dm: null })} className={nutTren}
+              style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, borderColor: C.primary, color: "#fff", boxShadow: `0 6px 14px ${C.primary}44` }}>
+              <FaPlus /> Thêm CTV
+            </button>
+          )}
           <button type="button" disabled={!dm} className={nutTren} style={{ background: "#fff", borderColor: C.border, color: C.sidebar }}
             onClick={() => { onClose(); navigate(`/xep-lop-nhap-hang-loat?dau_moi=${encodeURIComponent(dm.ten)}`); }}>
-            <FaArrowUpFromBracket /> Nhập DS theo đầu mối
+            <FaArrowUpFromBracket /> Nhập DS theo CTV
           </button>
           <button type="button" onClick={xuatBaoCao} className={nutTren} style={{ background: "#fff", borderColor: C.border, color: C.sidebar }}>
             <FaFileLines /> Xuất báo cáo
@@ -356,10 +365,10 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
           {/* Cột trái: danh sách đầu mối */}
           <div className={`${CARD} flex min-h-0 flex-col gap-3 p-3`} style={{ ...cardStyle, background: "rgba(255,255,255,0.7)" }}>
-            <Input allowClear size="large" placeholder="Tìm đầu mối (tên, SĐT, mã...)" value={tim} onChange={(e) => setTim(e.target.value)}
+            <Input allowClear size="large" placeholder="Tìm CTV (tên, SĐT, mã...)" value={tim} onChange={(e) => setTim(e.target.value)}
               prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} className="!rounded-xl" />
             <div className="flex items-center rounded-xl px-4 py-2.5" style={{ background: C.soft }}>
-              <span className="flex-1 text-[17px] font-bold" style={{ color: C.title }}>Danh sách đầu mối ({dsDm.length})</span>
+              <span className="flex-1 text-[17px] font-bold" style={{ color: C.title }}>Danh sách CTV ({dsDm.length})</span>
               <Dropdown trigger={["click"]} menu={{
                 selectable: true, selectedKeys: [sapXep], onClick: ({ key }) => setSapXep(key),
                 items: [{ key: "tong", label: "Nhiều học viên nhất" }, { key: "chua_thu", label: "Nhiều HV chưa thu nhất" }, { key: "ten", label: "Theo tên A → Z" }],
@@ -369,7 +378,7 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
             </div>
             <div className="-mx-1 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-1 pb-1">
               {dsLoading && !dsDm.length && <div className="py-10 text-center"><Spin /></div>}
-              {!dsLoading && !dsTrai.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có đầu mối" />}
+              {!dsLoading && !dsTrai.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={laAdmin ? "Chưa có CTV — bấm “Thêm CTV” để thêm" : "Chưa có CTV (chỉ admin được thêm CTV)"} />}
               {dsTrai.map((d) => {
                 const active = d.ten === chon;
                 return (
@@ -394,7 +403,7 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
           {/* Cột phải: chi tiết đầu mối */}
           {!dm ? (
             <div className={`${CARD} flex items-center justify-center`} style={cardStyle}>
-              {dsLoading ? <Spin /> : <Empty description="Chọn một đầu mối bên trái" />}
+              {dsLoading ? <Spin /> : <Empty description="Chọn một CTV bên trái" />}
             </div>
           ) : (
             <div className="flex min-h-0 min-w-0 flex-col gap-3">
@@ -405,12 +414,12 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-[26px] font-extrabold" style={{ color: C.title }}>{dm.ten === MAC_DINH ? "TT (Trung tâm)" : dm.ten}</span>
-                      <Tooltip title="Sửa thông tin đầu mối">
+                      <Tooltip title="Sửa thông tin CTV">
                         <button type="button" aria-label="Sửa" onClick={() => setSua({ open: true, dm })} className="text-[15px]" style={{ color: C.primary }}><FaPen /></button>
                       </Tooltip>
-                      {dm.ten !== MAC_DINH && !hv.length && !ctLoading && (
-                        <Tooltip title="Xoá đầu mối (chưa có học viên)">
-                          <button type="button" aria-label="Xoá đầu mối" onClick={xoaDm} className="text-[15px]" style={{ color: C.danger }}><FaTrashCan /></button>
+                      {laAdmin && !ctLoading && (
+                        <Tooltip title="Bỏ khỏi danh sách CTV">
+                          <button type="button" aria-label="Bỏ khỏi CTV" onClick={xoaDm} className="text-[15px]" style={{ color: C.danger }}><FaTrashCan /></button>
                         </Tooltip>
                       )}
                     </div>
@@ -442,11 +451,12 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
               </div>
 
               {/* Số liệu */}
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-5">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)_minmax(0,0.85fr)_minmax(0,1.4fr)_minmax(0,1.1fr)]">
                 <The icon={<FaGraduationCap />} label="Tổng học viên" value={tk.tong ?? "…"} color={C.sidebar} bg="#fff" />
                 <The icon={<FaCircleCheck />} label="Đã thu đủ" value={tk.da_thu ?? "…"} color={C.success} bg="linear-gradient(100deg,#DDF6E7,#F2FBF5)" />
                 <The icon={<FaClock />} label="Chưa thu" value={tk.chua_thu ?? "…"} color="#E8730C" bg="linear-gradient(100deg,#FFEBD6,#FFF6EC)" />
-                <The icon={<FaCoins />} label="Số tiền còn thu" value={ct ? tien(tk.tien_con_thu) : "…"} color={C.danger} bg="linear-gradient(100deg,#FDE2E2,#FFF3F3)" />
+                <The icon={<FaCoins />} label="Số tiền còn thu" value={ct ? tien(tk.tien_con_thu) : "…"} color={C.danger} bg="linear-gradient(100deg,#FDE2E2,#FFF3F3)"
+                  full className="col-span-2 md:col-span-1" />
                 <The icon={<FaCalendarDays />} label="Hạn thu dự kiến" value={dm.han_thu ? fmtDate(dm.han_thu) : "—"} color={C.primary} bg="#fff"
                   extra={(
                     <DatePicker format="DD/MM/YYYY" value={dm.han_thu ? dayjs(dm.han_thu) : null} allowClear
@@ -558,11 +568,11 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
                       <FaArrowRight style={{ color: C.primary }} /> Chuyển vào lớp
                     </button>
                     <button type="button" onClick={() => canChon(() => setDoi({ ten: "" }))} disabled={!checked.length} className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar }}>
-                      <FaPeopleArrows style={{ color: C.sub }} /> Đổi đầu mối
+                      <FaPeopleArrows style={{ color: C.sub }} /> Đổi CTV
                     </button>
                     <button type="button" onClick={xoaKhoiDauMoi} disabled={!checked.length || dm.ten === MAC_DINH} className={nutDuoi}
                       style={{ borderColor: "#F7B4B4", background: "#FFF5F5", color: C.danger }}>
-                      <FaTrashCan /> Xóa khỏi đầu mối
+                      <FaTrashCan /> Xóa khỏi CTV
                     </button>
                   </div>
                 )}
@@ -594,10 +604,10 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
         <Input.TextArea rows={12} value={nhacThu || ""} onChange={(e) => setNhacThu(e.target.value)} />
       </Modal>
 
-      <Modal open={!!doi} onCancel={() => setDoi(null)} title={`Đổi đầu mối cho ${checked.length} học viên`} width={460} destroyOnHidden
-        okText="Đổi đầu mối" confirmLoading={dangLam} okButtonProps={{ disabled: !doi?.ten?.trim() }} onOk={() => doiDauMoi(doi.ten.trim())}>
-        <div className="mb-1 text-[14px]" style={{ color: C.text }}>Chuyển sang đầu mối (chọn hoặc gõ tên mới):</div>
-        <AutoComplete autoFocus className="w-full" value={doi?.ten} onChange={(v) => setDoi({ ten: v })} placeholder="Tên đầu mối"
+      <Modal open={!!doi} onCancel={() => setDoi(null)} title={`Đổi CTV cho ${checked.length} học viên`} width={460} destroyOnHidden
+        okText="Đổi CTV" confirmLoading={dangLam} okButtonProps={{ disabled: !doi?.ten?.trim() }} onOk={() => doiDauMoi(doi.ten.trim())}>
+        <div className="mb-1 text-[14px]" style={{ color: C.text }}>Chuyển sang CTV (chọn hoặc gõ tên):</div>
+        <AutoComplete autoFocus className="w-full" value={doi?.ten} onChange={(v) => setDoi({ ten: v })} placeholder="Tên CTV"
           options={dsDm.filter((d) => d.ten !== dm?.ten && (!doi?.ten || boDau(d.ten).includes(boDau(doi.ten)))).slice(0, 15).map((d) => ({ value: d.ten, label: `${d.ten} (${d.ma})` }))} />
       </Modal>
     </Modal>

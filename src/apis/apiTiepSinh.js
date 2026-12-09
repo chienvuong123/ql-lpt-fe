@@ -7,6 +7,9 @@ const api = axios.create({ baseURL: `${baseURL}/tiep-sinh` });
 api.interceptors.request.use((config) => {
   const name = sessionStorage.getItem("name") || sessionStorage.getItem("username");
   if (name) config.headers["X-User-Name"] = encodeURIComponent(name);
+  // Token đăng nhập: máy chủ dùng để kiểm tra quyền admin (vd. thêm CTV)
+  const token = sessionStorage.getItem("userToken");
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 
@@ -85,6 +88,7 @@ export const getXlDauMoi = () => unwrap(api.get("/xep-lop/dau-moi"));
 export const xlLuuDauMoi = (body) => unwrap(api.put("/xep-lop/dau-moi", body));
 export const getXlChiTietDauMoi = (ten) => unwrap(api.get("/xep-lop/dau-moi/chi-tiet", { params: { ten } }));
 export const xlDoiDauMoi = (ids, dau_moi) => unwrap(api.post("/xep-lop/dau-moi/doi", { ids, dau_moi }));
+export const xlBoCtv = (ten) => unwrap(api.post("/xep-lop/dau-moi/bo-ctv", { ten }));
 export const xlQuetQr = (id, ma, extra = {}) => unwrap(api.post(`/xep-lop/lop/${id}/quet`, { ma, ...extra }));
 export const xlBoKhoiLop = (id, ids) => unwrap(api.post(`/xep-lop/lop/${id}/bo`, { ids }));
 // Popup "Danh sách học viên trong lớp"

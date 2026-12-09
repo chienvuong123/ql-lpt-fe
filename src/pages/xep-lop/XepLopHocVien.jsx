@@ -380,7 +380,7 @@ export default function XepLopHocVien() {
               </button>
               <button type="button" onClick={() => setDauMoiOpen(true)}
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/70 bg-white/15 px-3 py-1 text-[13px] font-bold text-white transition hover:bg-white/25">
-                <FaUserGroup /> Quản lý đầu mối
+                <FaUserGroup /> Quản lý CTV
               </button>
               <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold" style={{ color: C.success }}>
                 <FaCircleCheck /> Đã đóng đủ học phí

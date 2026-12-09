@@ -11,7 +11,7 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { ocrAnhCccd, taoHoSo, getDauMoiTiepSinh, errMsg } from "../../apis/apiTiepSinh";
+import { ocrAnhCccd, taoHoSo, getDauMoiTiepSinh, getXlDauMoi, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, useNow, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TRUNG_TAM, hangTuLoaiHinh, DAU_MOI_MAC_DINH, boDau } from "./tiepSinhShared";
 
 const C = {
@@ -136,6 +136,20 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   const fileRef = useRef(new Map()); // id -> File (hàng đợi OCR đọc từ đây, không phụ thuộc lần render)
 
   const { data: dmRes } = useQuery({ queryKey: ["tiep-sinh-dau-moi"], queryFn: getDauMoiTiepSinh, staleTime: 60000 });
+  // Vào khóa: chọn CTV trong danh sách tạo ở màn Quản lý CTV
+  const { data: ctvRes } = useQuery({ queryKey: ["xl-dau-moi"], queryFn: getXlDauMoi, enabled: vaoKhoa, staleTime: 0 });
+  const ctvOptions = (ctvRes?.data?.data || []).map((d) => ({ value: d.ten, label: `${d.ten} (${d.ma})`, tim: boDau(`${d.ten} ${d.ma} ${d.dien_thoai || ""}`) }));
+  const nhanDm = vaoKhoa ? "CTV" : "đầu mối";
+  // Vào khóa: bắt buộc chọn CTV trước khi xác nhận & lưu
+  const [loiCtv, setLoiCtv] = useState(false);
+  const thieuCtv = vaoKhoa && !chung.dau_moi;
+  const canChonCtv = () => {
+    if (!thieuCtv) return false;
+    setLoiCtv(true);
+    setBuoc(1);
+    message.error("Cần phải chọn cộng tác viên (CTV) trước khi xác nhận và lưu");
+    return true;
+  };
   const dauMoiOptions = (dmRes?.data || []).filter((d) => !chung.dau_moi || boDau(d.ten).includes(boDau(chung.dau_moi))).slice(0, 12).map((d) => ({ value: d.ten }));
 
   // Giải phóng URL ảnh khi rời trang
@@ -231,6 +245,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   // ─── Lưu thành hồ sơ ───
   const choLuu = ds.filter((x) => ["hop_le", "can_kiem_tra", "luu_loi"].includes(x.trang_thai) || (x.trang_thai === "trung" && !chung.bo_trung));
   const luu = () => {
+    if (canChonCtv()) return;
     const thieuTen = choLuu.filter((x) => !x.d.ho_ten);
     const luuDs = choLuu.filter((x) => x.d.ho_ten);
     if (!luuDs.length) return message.warning("Chưa có hồ sơ nào đủ họ tên để lưu");
@@ -239,7 +254,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       title: `Lưu ${luuDs.length} hồ sơ?`,
       content: (
         <div className="text-[14px]">
-          <div>Áp dụng chung: <b>{chung.loai_hinh}</b> · {chung.kham_suc_khoe} · đầu mối <b>{chung.dau_moi || DAU_MOI_MAC_DINH}</b></div>
+          <div>Áp dụng chung: <b>{chung.loai_hinh}</b> · {chung.kham_suc_khoe} · {nhanDm} <b>{chung.dau_moi || DAU_MOI_MAC_DINH}</b></div>
           {vaoKhoa && <div className="mt-1 font-semibold text-purple-700">Lưu xong, toàn bộ học viên được đưa vào danh sách Vào khóa.</div>}
           {canKt > 0 && <div className="mt-1 text-orange-600">{canKt} hồ sơ đang “Cần kiểm tra” — vẫn lưu, NV bổ sung sau ở màn Tiếp nhận hồ sơ.</div>}
           {thieuTen.length > 0 && <div className="mt-1 text-red-500">{thieuTen.length} ảnh chưa có họ tên — bỏ qua.</div>}
@@ -444,10 +459,21 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Khám sức khoẻ</span>
                 <Select value={chung.kham_suc_khoe} onChange={(v) => setChung((s) => ({ ...s, kham_suc_khoe: v }))} options={KHAM_SK_OPTIONS} />
               </label>
-              <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Đầu mối</span>
-                <AutoComplete value={chung.dau_moi} onChange={(v) => setChung((s) => ({ ...s, dau_moi: v }))} options={dauMoiOptions} allowClear
-                  placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
-              </label>
+              {vaoKhoa ? (
+                <label className="flex flex-col gap-1"><span style={{ color: C.text }}>CTV (cộng tác viên) <span className="text-red-500">*</span></span>
+                  <Select value={chung.dau_moi || undefined} onChange={(v) => { setChung((s) => ({ ...s, dau_moi: v || "" })); if (v) setLoiCtv(false); }}
+                    options={ctvOptions} allowClear showSearch status={loiCtv && thieuCtv ? "error" : undefined}
+                    filterOption={(q, o) => o.tim.includes(boDau(q))}
+                    placeholder="Bắt buộc chọn CTV"
+                    notFoundContent={<span className="text-[13px]">Chưa có CTV — thêm ở màn Quản lý CTV</span>} />
+                  {loiCtv && thieuCtv && <span className="text-[12.5px] text-red-500">Cần phải chọn cộng tác viên</span>}
+                </label>
+              ) : (
+                <label className="flex flex-col gap-1"><span style={{ color: C.text }}>Đầu mối</span>
+                  <AutoComplete value={chung.dau_moi} onChange={(v) => setChung((s) => ({ ...s, dau_moi: v }))} options={dauMoiOptions} allowClear
+                    placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
+                </label>
+              )}
               <Checkbox checked={chung.bo_trung} onChange={(e) => setChung((s) => ({ ...s, bo_trung: e.target.checked }))}>
                 Tự động bỏ qua ảnh trùng CCCD
               </Checkbox>
@@ -609,7 +635,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               </div>
               <Dong label="Loại hình:"><b style={{ color: C.title }}>{chung.loai_hinh}</b></Dong>
               <Dong label="Khám SK:"><b style={{ color: C.title }}>{chung.kham_suc_khoe}</b></Dong>
-              <Dong label="Đầu mối:"><b style={{ color: C.title }}>{chung.dau_moi || DAU_MOI_MAC_DINH}</b></Dong>
+              <Dong label={vaoKhoa ? "CTV:" : "Đầu mối:"}>{thieuCtv ? <b className="text-red-500">Chưa chọn CTV</b> : <b style={{ color: C.title }}>{chung.dau_moi || DAU_MOI_MAC_DINH}</b>}</Dong>
               <Dong label="Ảnh trùng:"><b style={{ color: C.title }}>{chung.bo_trung ? "Bỏ qua" : "Vẫn lưu"}</b></Dong>
             </div>
             <div className="flex gap-2 rounded-xl border px-3 py-2 text-[12.5px]" style={{ borderColor: "#FFD3A8", background: "#FFF6EC", color: "#9A4A00" }}>
@@ -662,7 +688,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               <FaTriangleExclamation /> Đánh dấu cần kiểm tra{checked.length ? ` (${checked.length})` : ` (${dem.can_kt})`}
             </button>
             <Tooltip title={dem.dang_doc ? `Còn ${dem.dang_doc} ảnh đang đọc` : null}>
-              <button type="button" disabled={maxBuoc < 3} onClick={() => setBuoc(3)} className={`${nutDuoi} min-w-[220px]`} style={nutXanh}>
+              <button type="button" disabled={maxBuoc < 3} onClick={() => { if (!canChonCtv()) setBuoc(3); }} className={`${nutDuoi} min-w-[220px]`} style={nutXanh}>
                 Tiếp tục: Xác nhận & lưu <FaArrowRight />
               </button>
             </Tooltip>
