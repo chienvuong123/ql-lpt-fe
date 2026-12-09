@@ -46,6 +46,10 @@ export const LOAI_HINH_OPTIONS = [
   { value: "Hạng A1", label: "Hạng A1", hang: "A1", giaKey: "gia_a1" },
   { value: "Hạng A - Xe côn tay (A)", label: "Hạng A - Xe côn tay (A)", hang: "A", giaKey: "gia_a_con_tay" },
   { value: "Hạng A - Xe tay ga (A.02)", label: "Hạng A - Xe tay ga (A.02)", hang: "A", giaKey: "gia_a_tay_ga" },
+  // Ô tô (xếp lớp ở màn "Vào khóa ô tô")
+  { value: "Hạng B1 - Ô tô số tự động", label: "Hạng B1 - Ô tô số tự động", hang: "B1", giaKey: "gia_b1", oto: true },
+  { value: "Hạng B2 - Ô tô số sàn", label: "Hạng B2 - Ô tô số sàn", hang: "B2", giaKey: "gia_b2", oto: true },
+  { value: "Hạng C1 - Ô tô tải", label: "Hạng C1 - Ô tô tải", hang: "C1", giaKey: "gia_c1", oto: true },
 ];
 // Theo Google Form "Khám sức khoẻ"
 export const KHAM_SK_TRUNG_TAM = "Khám theo lịch trung tâm";
@@ -79,8 +83,9 @@ export function tinhPhaiThu(hs, cfg = {}) {
 function tinhPhaiThuGoc(hs, cfg) {
   const meta = loaiHinhMeta(hs.loai_hinh);
   const giaGoc = meta ? soTien(cfg[meta.giaKey]) : null;
-  // Đã có GPLX ô tô -> giảm trừ học phí theo bảng giá
-  const giamTru = hs.gplx_hang ? soTien(cfg.giam_tru_gplx) || 0 : 0;
+  // HV mô tô đã có GPLX ô tô -> giảm trừ học phí theo bảng giá (không áp dụng khi học ô tô)
+  const coGiamTru = !!hs.gplx_hang && !meta?.oto;
+  const giamTru = coGiamTru ? soTien(cfg.giam_tru_gplx) || 0 : 0;
   const hocPhi = giaGoc === null ? null : Math.max(0, giaGoc - giamTru);
   const phiKham = hs.kham_suc_khoe === KHAM_SK_TRUNG_TAM ? soTien(cfg.phi_kham_suc_khoe) : 0;
   const nhapTay = soTien(hs.tong_thu);
@@ -95,7 +100,7 @@ function tinhPhaiThuGoc(hs, cfg) {
   return {
     tong, hocPhi, phiKham, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
     giamTru: giaGoc === null ? 0 : giaGoc - hocPhi,
-    chuaCaiGiamTru: !!hs.gplx_hang && !soTien(cfg.giam_tru_gplx),
+    chuaCaiGiamTru: coGiamTru && !soTien(cfg.giam_tru_gplx),
   };
 }
 

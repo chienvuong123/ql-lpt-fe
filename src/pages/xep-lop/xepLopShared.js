@@ -30,10 +30,19 @@ export const bodyTuLop = (l, sua = {}) => ({
 });
 
 // Hạng của lớp: hạng A chia xe côn tay (A) và xe tay ga (A.02)
+// Hạng ô tô: xếp lớp ở màn "Vào khóa ô tô" (chọn GV + xe, 5 HV / GV)
+export const HANG_O_TO = ["B", "B1", "B2", "C", "C1"];
+export const laHangOTo = (h) => HANG_O_TO.includes(String(h || "").toUpperCase());
+/** Hạng lớp có xe B1 (số tự động) đi kèm xe chính */
+export const canXeB1 = (h) => ["B2", "C1"].includes(String(h || "").toUpperCase());
+export const HV_MOI_GV = 5;
 export const HANG_LOP_OPTIONS = [
   { value: "A1", label: "A1 - Mô tô đến 125 cm³" },
   { value: "A", label: "A - Mô tô xe côn tay" },
   { value: "A.02", label: "A.02 - Mô tô xe tay ga" },
+  { value: "B1", label: "B1 - Ô tô số tự động", oto: true },
+  { value: "B2", label: "B2 - Ô tô số sàn", oto: true },
+  { value: "C1", label: "C1 - Ô tô tải", oto: true },
 ];
 
 export const tenLop = (l) => (l ? `${l.hang} - ${l.khoa}` : "");

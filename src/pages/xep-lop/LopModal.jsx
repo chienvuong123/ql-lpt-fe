@@ -5,7 +5,8 @@ import { xlTaoLop, xlSuaLop, errMsg } from "../../apis/apiTiepSinh";
 import { HANG_LOP_OPTIONS as HANG_OPTIONS } from "./xepLopShared";
 
 /** Tạo / sửa lớp dự kiến */
-export default function LopModal({ open, lop, coSoGoiY = [], hangGoiY = [], onClose, onSaved }) {
+/** oto: true = màn Vào khóa ô tô (chỉ hạng ô tô), false = mô tô */
+export default function LopModal({ open, lop, coSoGoiY = [], hangGoiY = [], oto = false, onClose, onSaved }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
 
@@ -18,7 +19,7 @@ export default function LopModal({ open, lop, coSoGoiY = [], hangGoiY = [], onCl
     );
   }, [open, lop, form]);
 
-  const hangOptions = [...new Set([...HANG_OPTIONS.map((h) => h.value), ...hangGoiY])].map((v) => ({
+  const hangOptions = [...new Set([...HANG_OPTIONS.filter((h) => !!h.oto === oto).map((h) => h.value), ...hangGoiY])].map((v) => ({
     value: v,
     label: HANG_OPTIONS.find((h) => h.value === v)?.label || v,
   }));

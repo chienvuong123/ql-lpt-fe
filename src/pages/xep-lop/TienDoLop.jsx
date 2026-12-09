@@ -6,16 +6,18 @@ import {
   FaHouse, FaRegCalendarDays, FaUsers, FaCarSide, FaFileLines, FaCircleCheck, FaMagnifyingGlass, FaArrowsRotate, FaWandMagicSparkles,
   FaUser, FaChevronRight, FaChevronLeft, FaPlus, FaGraduationCap, FaPlay, FaUserCheck, FaClock, FaBell, FaTriangleExclamation,
   FaCircleXmark, FaChalkboardUser, FaEye, FaPrint, FaCheck, FaPen, FaTrashCan, FaArrowLeft, FaAnglesLeft, FaAnglesRight, FaXmark,
-  FaLock, FaEllipsis,
+  FaLock, FaEllipsis, FaRightLeft, FaUserPlus, FaUserMinus, FaUserTie,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import {
-  getTdLop, getTdGoiY, tdLuuThongTin, tdXoaNhom, tdGanNhom, tdTuDongGhep, tdXacThuc, errMsg,
+  getTdLop, getTdGoiY, tdLuuThongTin, tdXoaNhom, tdGanNhom, tdTuDongGhep, tdXacThuc, tdDieuChinhHv, errMsg,
 } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, fmtDate, useNow } from "../tiep-sinh/tiepSinhShared";
 import banner from "../../assets/ke-toan-banner.webp";
 import NhomModal from "./NhomModal";
 import TongQuanLop from "./TongQuanLop";
+import GhepNhomView from "./GhepNhomView";
+import ThayHocVienModal from "./ThayHocVienModal";
 import { baoCaoLopHtml, dsBaoCao } from "./baoCaoLop";
 import { C, SHADOW, HEAD, tenLop } from "./xepLopShared";
 
@@ -101,13 +103,20 @@ export default function TienDoLop() {
   const [xemBaoCao, setXemBaoCao] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ghiChu, setGhiChu] = useState("");
-  const [view, setView] = useState(null); // "b1" danh sách HV · "b2" ghép GV – xe · "tong_quan" bước 3–4
+  const [view, setView] = useState(null);
+  const [tabDs, setTabDs] = useState("hv"); // bước 1: hv | gv | xe
+  const [thayModal, setThayModal] = useState({ open: false, hvCu: null });
+  const [chiTietOpen, setChiTietOpen] = useState(false); // "b1" danh sách HV · "b2" ghép GV – xe · "tong_quan" bước 3–4
 
   const { data: res, isLoading, isFetching, error } = useQuery({ queryKey: ["td-lop", lopId], queryFn: () => getTdLop(lopId), enabled: !!lopId, staleTime: 0 });
   const ct = res?.data;
   const lop = ct?.lop;
   const { data: gyRes } = useQuery({ queryKey: ["td-goi-y", lop?.hang], queryFn: () => getTdGoiY(lop.hang), enabled: !!lop, staleTime: 5 * 60 * 1000 });
   const goiY = gyRes?.data;
+  const canB1 = !!ct?.can_xe_b1;
+  const { data: gyB1Res } = useQuery({ queryKey: ["td-goi-y", "B1"], queryFn: () => getTdGoiY("B1"), enabled: canB1, staleTime: 5 * 60 * 1000 });
+  const goiYB1 = gyB1Res?.data;
+  const xeInfo = useMemo(() => new Map([...(goiY?.xe || []), ...(goiYB1?.xe || [])].map((x) => [String(x.bien_so_xe || "").toUpperCase().replace(/[^A-Z0-9]/g, ""), x])), [goiY, goiYB1]);
 
   useEffect(() => { setGhiChu(lop?.ghi_chu_tien_do || ""); }, [lop?.id, lop?.ghi_chu_tien_do]);
   // Mở lớp đã xác thực -> vào thẳng tổng quan
@@ -154,7 +163,7 @@ export default function TienDoLop() {
   const tq = ct.tong_quan;
   const conLai = tq.tong_hv - tq.da_ghep;
   const pct = tq.tong_hv ? Math.round((tq.da_ghep / tq.tong_hv) * 100) : 0;
-  const nhomDu = nhom.length > 0 && conLai === 0 && nhom.every((n) => n.giao_vien && (n.xe || !ct.bat_buoc_xe));
+  const nhomDu = nhom.length > 0 && conLai === 0 && nhom.every((n) => n.giao_vien && (n.xe || !ct.bat_buoc_xe) && (n.xe_b1 || !canB1));
   const buoc = [
     hv.length ? "xong" : "dang",
     nhomDu ? "xong" : hv.length ? "dang" : "cho",
@@ -170,7 +179,6 @@ export default function TienDoLop() {
     refs.s1.current?.closest(".ant-layout-content, main")?.scrollTo?.({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const laB2 = view === "b2";
   const soThang = lop.ngay_khai_giang && lop.ngay_ket_thuc ? (dayjs(lop.ngay_ket_thuc).diff(dayjs(lop.ngay_khai_giang), "day") / 30).toFixed(1).replace(".0", "") : null;
   const ttLop = daXacThuc ? { label: "Đã xác thực", bg: "#DCF5E5", color: C.success } : lop.khai_giang_at ? { label: "Đang triển khai", bg: "#DCF5E5", color: C.success } : { label: "Chưa khai giảng", bg: "#FFEBD6", color: "#E8730C" };
 
@@ -182,6 +190,11 @@ export default function TienDoLop() {
   const ganNhom = async (nhomId) => {
     if (await goi(() => tdGanNhom(lopId, checked, nhomId), nhomId ? `Đã đưa ${checked.length} học viên vào nhóm` : "Đã bỏ khỏi nhóm")) setChecked([]);
   };
+  const suaHv = !daXacThuc && !lop.khai_giang_at; // còn thay / thêm / bỏ học viên được
+  const boHv = (h) => Modal.confirm({
+    title: `Bỏ ${h.ho_ten} khỏi lớp?`, content: "Học viên trả về danh sách chờ xếp lớp (Vào khóa).", okText: "Bỏ khỏi lớp", okButtonProps: { danger: true },
+    onOk: () => goi(() => tdDieuChinhHv(lopId, { kieu: "bo", ids: [h.id] }), "Đã bỏ học viên khỏi lớp"),
+  });
   const xacThuc = () => {
     if (daXacThuc) {
       return Modal.confirm({ title: "Bỏ xác thực dữ liệu?", content: "Bỏ xác thực để sửa lại nhóm / giáo viên / xe.", okText: "Bỏ xác thực", onOk: () => goi(() => tdXacThuc(lopId, true), "Đã bỏ xác thực") });
@@ -206,8 +219,112 @@ export default function TienDoLop() {
     { title: "Địa chỉ", dataIndex: "dia_chi", width: 150, ellipsis: true },
     { title: "Nhóm", width: 72, align: "center", render: (_, h) => (h.nhom_id ? <b style={{ color: C.sidebar }}>{nhomCua.get(h.nhom_id)?.stt}</b> : <span style={{ color: C.sub }}>—</span>) },
     { title: "Trạng thái", width: 120, align: "center", render: () => <span className="rounded-md px-2 py-0.5 text-[12px] font-bold" style={{ background: "#DCF5E5", color: C.success }}>Đủ điều kiện</span> },
+    ...(suaHv ? [{
+      title: "", width: 78, align: "center", fixed: "right",
+      render: (_, h) => (
+        <span className="flex items-center justify-center gap-1">
+          <Tooltip title="Thay bằng học viên khác">
+            <button type="button" aria-label="Thay học viên" onClick={(e) => { e.stopPropagation(); setThayModal({ open: true, hvCu: h }); }}
+              className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-blue-50" style={{ color: C.primary }}><FaRightLeft /></button>
+          </Tooltip>
+          <Tooltip title="Bỏ khỏi lớp">
+            <button type="button" aria-label="Bỏ khỏi lớp" onClick={(e) => { e.stopPropagation(); boHv(h); }}
+              className="flex h-7 w-7 items-center justify-center rounded-md hover:bg-red-50" style={{ color: C.danger }}><FaUserMinus /></button>
+          </Tooltip>
+        </span>
+      ),
+    }] : []),
+  ];
+  // Bảng giáo viên / xe của lớp (ghép tạm từ Vào khóa) — đổi trực tiếp
+  const banGv = new Set(ct.ban?.giao_vien || []);
+  const banXe = new Set(ct.ban?.xe || []);
+  const bsKey = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const mocXe = lop.ngay_ket_thuc || lop.ngay_khai_giang || dayjs().format("YYYY-MM-DD");
+  const dsXe = nhom.flatMap((n) => [
+    n.xe && { key: `${n.id}-c`, bs: n.xe, loai: canB1 ? "Xe tập lái" : "Xe tập lái", n },
+    n.xe_b1 && { key: `${n.id}-b`, bs: n.xe_b1, loai: "Xe BSTĐ (B1)", n },
+  ]).filter(Boolean);
+  const demXe = dsXe.reduce((m, x) => m.set(bsKey(x.bs), (m.get(bsKey(x.bs)) || 0) + 1), new Map());
+  const demGv = nhom.reduce((m, n) => (n.giao_vien ? m.set(n.giao_vien.trim().toLowerCase(), (m.get(n.giao_vien.trim().toLowerCase()) || 0) + 1) : m), new Map());
+  const tt = (loi) => (
+    <span className="whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-bold" style={loi ? { background: "#FDE4E4", color: C.danger } : { background: "#DCF5E5", color: C.success }}>{loi || "Hợp lệ"}</span>
+  );
+  const nutDoi = (n) => !daXacThuc && (
+    <button type="button" onClick={() => setNhomModal({ open: true, nhom: n })} className="flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-semibold"
+      style={{ borderColor: C.border, color: C.sidebar }}><FaRightLeft /> Đổi</button>
+  );
+  const cotGv = [
+    { title: "Nhóm", width: 70, align: "center", render: (_, n) => <b style={{ color: C.sidebar }}>{n.stt}</b> },
+    { title: "Giáo viên", dataIndex: "giao_vien", width: 200, render: (v) => (v ? <b style={{ color: C.title }}><FaUserTie className="mr-1.5 inline" style={{ color: C.primary }} />{v}</b> : <span style={{ color: C.danger }}>Chưa có giáo viên</span>) },
+    { title: "Xe phụ trách", width: 200, render: (_, n) => [n.xe, n.xe_b1].filter(Boolean).join(" · ") || "—" },
+    { title: "Số HV", dataIndex: "so_hv", width: 80, align: "center", render: (v) => <b style={{ color: v > ct.hv_moi_nhom ? C.danger : v < ct.hv_moi_nhom ? "#D98A00" : C.success }}>{v}/{ct.hv_moi_nhom}</b> },
+    { title: "Kiểm tra", width: 200, render: (_, n) => {
+      const k = n.giao_vien?.trim().toLowerCase();
+      return tt(!n.giao_vien ? "Thiếu giáo viên" : banGv.has(k) ? "Trùng lịch lớp khác" : demGv.get(k) > 1 ? "Trùng trong lớp" : null);
+    } },
+    { title: "", width: 80, align: "center", render: (_, n) => nutDoi(n) },
+  ];
+  const cotXe = [
+    { title: "Biển số", dataIndex: "bs", width: 120, render: (v) => <b style={{ color: C.title }}><FaCarSide className="mr-1.5 inline" style={{ color: C.purple }} />{v}</b> },
+    { title: "Loại", dataIndex: "loai", width: 120 },
+    { title: "Hạng / nhãn hiệu", width: 150, render: (_, x) => { const i = xeInfo.get(bsKey(x.bs)); return i ? [i.hang, i.nhan_hieu].filter(Boolean).join(" · ") : "—"; } },
+    { title: "Hạn GPXTL", width: 110, align: "center", render: (_, x) => fmtDate(xeInfo.get(bsKey(x.bs))?.het_han_gpxtl) || "—" },
+    { title: "Nhóm / giáo viên", width: 200, render: (_, x) => <span>Nhóm <b>{x.n.stt}</b> · {x.n.giao_vien || "—"}</span> },
+    { title: "Kiểm tra", width: 190, render: (_, x) => {
+      const k = bsKey(x.bs);
+      const i = xeInfo.get(k);
+      return tt(banXe.has(k) ? "Trùng lịch lớp khác" : demXe.get(k) > 1 ? "Trùng trong lớp" : i?.het_han_gpxtl && i.het_han_gpxtl < mocXe ? "GPXTL hết hạn" : null);
+    } },
+    { title: "", width: 80, align: "center", render: (_, x) => nutDoi(x.n) },
   ];
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] disabled:opacity-40";
+
+  const bangHv = (
+      <div className="p-3">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <Input allowClear placeholder="Tìm kiếm theo tên, CCCD, SĐT..." prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} className="!h-10 min-w-[220px] flex-1"
+            value={loc.search} onChange={(e) => { setLoc((l) => ({ ...l, search: e.target.value })); setPage((p) => ({ ...p, page: 1 })); }} />
+          <Select allowClear placeholder="Tất cả cơ sở" value={loc.co_so} onChange={(v) => setLoc((l) => ({ ...l, co_so: v }))} className="!h-10 w-[140px]"
+            options={[...new Set(hv.map((h) => h.co_so).filter(Boolean))].map((v) => ({ value: v, label: v }))} />
+          <Select allowClear placeholder="Tất cả hạng" value={loc.hang} onChange={(v) => setLoc((l) => ({ ...l, hang: v }))} className="!h-10 w-[120px]"
+            options={[...new Set(hv.map((h) => h.hang).filter(Boolean))].map((v) => ({ value: v, label: `Hạng ${v}` }))} />
+          <Select allowClear placeholder="Tất cả trạng thái" value={loc.nhom} onChange={(v) => setLoc((l) => ({ ...l, nhom: v }))} className="!h-10 w-[150px]"
+            options={[{ value: "da", label: "Đã ghép nhóm" }, { value: "chua", label: "Chưa ghép nhóm" }]} />
+          <Tooltip title="Làm mới">
+            <button type="button" onClick={lamMoi} aria-label="Làm mới" className="flex h-10 w-11 items-center justify-center rounded-lg border bg-white text-[16px]" style={{ borderColor: C.border, color: C.primary }}>
+              <FaArrowsRotate className={isFetching ? "animate-spin" : ""} />
+            </button>
+          </Tooltip>
+        </div>
+        {checked.length > 0 && !daXacThuc && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-[14px]" style={{ background: C.soft, color: C.title }}>
+            Đã chọn <b>{checked.length}</b> học viên:
+            <Select size="small" placeholder="Đưa vào nhóm..." className="w-[220px]" disabled={busy} onChange={(v) => ganNhom(v)} value={null}
+              options={nhom.map((n) => ({ value: n.id, label: `Nhóm ${n.stt} — ${n.giao_vien || "chưa có GV"} (${n.so_hv} HV)` }))} />
+            <button type="button" onClick={() => ganNhom(null)} disabled={busy} className="rounded-md border bg-white px-2.5 py-0.5 font-semibold" style={{ borderColor: C.border, color: C.danger }}>Bỏ khỏi nhóm</button>
+            <button type="button" onClick={() => setChecked([])} className="ml-auto" style={{ color: C.sub }}><FaXmark /></button>
+          </div>
+        )}
+        <Table rowKey="id" size="small" columns={columns} dataSource={rowsTrang} pagination={false} scroll={{ x: 1000 }}
+          rowSelection={daXacThuc ? undefined : {
+            selectedRowKeys: checked, columnWidth: 44,
+            onChange: (keys) => { const t = rowsTrang.map((r) => r.id); setChecked((cu) => [...cu.filter((x) => !t.includes(x)), ...keys]); },
+          }}
+          locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Lớp chưa có học viên — xếp học viên ở màn Xếp lớp" /> }}
+          components={{ header: { cell: (p) => <th {...p} style={{ ...p.style, background: C.bg2, color: C.title, fontWeight: 700, fontSize: 13 }} /> } }}
+          className="[&_.ant-table-tbody>tr.ant-table-row>td]:!py-[6px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[14px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[#263B5E]" />
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <span className="text-[14px]" style={{ color: C.text }}>Hiển thị {rows.length ? (trang - 1) * page.limit + 1 : 0} - {Math.min(trang * page.limit, rows.length)} trong tổng số {rows.length} học viên</span>
+          <div className="ml-auto flex items-center gap-1.5">
+            <button type="button" className={navBtn} style={{ borderColor: C.border, color: C.title }} disabled={trang <= 1} onClick={() => setPage((p) => ({ ...p, page: 1 }))}><FaAnglesLeft /></button>
+            <Pagination size="small" current={trang} pageSize={page.limit} total={rows.length} showSizeChanger={false} onChange={(p) => setPage((s) => ({ ...s, page: p }))}
+              className="[&_.ant-pagination-item-active]:!border-[#0878F9] [&_.ant-pagination-item-active]:!bg-[#0878F9] [&_.ant-pagination-item-active_a]:!text-white" />
+            <button type="button" className={navBtn} style={{ borderColor: C.border, color: C.title }} disabled={trang >= soTrang} onClick={() => setPage((p) => ({ ...p, page: soTrang }))}><FaAnglesRight /></button>
+            <Select size="small" value={page.limit} onChange={(l) => setPage({ page: 1, limit: l })} className="w-[96px]" options={[8, 20, 50, 100].map((n) => ({ value: n, label: `${n}/trang` }))} />
+          </div>
+        </div>
+      </div>
+  );
 
   return (
     <div className="relative -m-4 flex min-h-[calc(100vh-64px)] flex-col gap-3.5 overflow-hidden px-4 pb-5 pt-3 sm:px-5"
@@ -256,122 +373,61 @@ export default function TienDoLop() {
         ))}
       </div>
 
-      {view !== "tong_quan" ? (
+      {view === "b1" ? (
       <div className="relative grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
-          {/* 1. Danh sách học viên */}
-          <div ref={refs.s1} className={CARD} style={{ ...cardStyle, order: laB2 ? 2 : 1 }}>
-            <SectionHead so={laB2 ? null : 1} icon={<FaUsers />} extra={
+          {/* 1. Danh sách học viên / giáo viên / xe đã ghép tạm từ Vào khóa */}
+          <div ref={refs.s1} className={CARD} style={cardStyle}>
+            <SectionHead so={1} icon={<FaUsers />} extra={
               <span className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold" style={{ color: C.success }}>
                 <FaCircleCheck /> Đã ghép: {tq.da_ghep} / {tq.tong_hv} HV
               </span>}>
-              {laB2 ? "Danh sách học viên — tick chọn rồi đưa vào nhóm" : "Danh sách học viên đã được lựa chọn"}
+              Danh sách học viên, giáo viên &amp; xe đã được lựa chọn
             </SectionHead>
-            <div className="p-3">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <Input allowClear placeholder="Tìm kiếm theo tên, CCCD, SĐT..." prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} className="!h-10 min-w-[220px] flex-1"
-                  value={loc.search} onChange={(e) => { setLoc((l) => ({ ...l, search: e.target.value })); setPage((p) => ({ ...p, page: 1 })); }} />
-                <Select allowClear placeholder="Tất cả cơ sở" value={loc.co_so} onChange={(v) => setLoc((l) => ({ ...l, co_so: v }))} className="!h-10 w-[140px]"
-                  options={[...new Set(hv.map((h) => h.co_so).filter(Boolean))].map((v) => ({ value: v, label: v }))} />
-                <Select allowClear placeholder="Tất cả hạng" value={loc.hang} onChange={(v) => setLoc((l) => ({ ...l, hang: v }))} className="!h-10 w-[120px]"
-                  options={[...new Set(hv.map((h) => h.hang).filter(Boolean))].map((v) => ({ value: v, label: `Hạng ${v}` }))} />
-                <Select allowClear placeholder="Tất cả trạng thái" value={loc.nhom} onChange={(v) => setLoc((l) => ({ ...l, nhom: v }))} className="!h-10 w-[150px]"
-                  options={[{ value: "da", label: "Đã ghép nhóm" }, { value: "chua", label: "Chưa ghép nhóm" }]} />
-                <Tooltip title="Làm mới">
-                  <button type="button" onClick={lamMoi} aria-label="Làm mới" className="flex h-10 w-11 items-center justify-center rounded-lg border bg-white text-[16px]" style={{ borderColor: C.border, color: C.primary }}>
-                    <FaArrowsRotate className={isFetching ? "animate-spin" : ""} />
-                  </button>
-                </Tooltip>
-              </div>
-              {checked.length > 0 && !daXacThuc && (
-                <div className="mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-[14px]" style={{ background: C.soft, color: C.title }}>
-                  Đã chọn <b>{checked.length}</b> học viên:
-                  <Select size="small" placeholder="Đưa vào nhóm..." className="w-[220px]" disabled={busy} onChange={(v) => ganNhom(v)} value={null}
-                    options={nhom.map((n) => ({ value: n.id, label: `Nhóm ${n.stt} — ${n.giao_vien || "chưa có GV"} (${n.so_hv} HV)` }))} />
-                  <button type="button" onClick={() => ganNhom(null)} disabled={busy} className="rounded-md border bg-white px-2.5 py-0.5 font-semibold" style={{ borderColor: C.border, color: C.danger }}>Bỏ khỏi nhóm</button>
-                  <button type="button" onClick={() => setChecked([])} className="ml-auto" style={{ color: C.sub }}><FaXmark /></button>
-                </div>
+            <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+              {[
+                ["hv", <FaUsers key="i" />, `Học viên (${hv.length})`],
+                ["gv", <FaUserTie key="i" />, `Giáo viên (${tq.giao_vien})`],
+                ["xe", <FaCarSide key="i" />, `Xe (${dsXe.length})`],
+              ].map(([k, ic, t]) => (
+                <button key={k} type="button" onClick={() => setTabDs(k)} className="flex h-9 items-center gap-2 rounded-lg px-4 text-[14px] font-bold transition"
+                  style={tabDs === k ? { background: C.primary, color: "#fff" } : { background: C.bg, color: C.title }}>
+                  {ic} {t}
+                </button>
+              ))}
+              {suaHv && tabDs === "hv" && (
+                <button type="button" onClick={() => setThayModal({ open: true, hvCu: null })} className="ml-auto flex h-9 items-center gap-2 rounded-lg border px-3 text-[14px] font-bold"
+                  style={{ borderColor: "#9cc3f5", color: C.sidebar }}>
+                  <FaUserPlus /> Thêm học viên
+                </button>
               )}
-              <Table rowKey="id" size="small" columns={columns} dataSource={rowsTrang} pagination={false} scroll={{ x: 1000 }}
-                rowSelection={daXacThuc ? undefined : {
-                  selectedRowKeys: checked, columnWidth: 44,
-                  onChange: (keys) => { const t = rowsTrang.map((r) => r.id); setChecked((cu) => [...cu.filter((x) => !t.includes(x)), ...keys]); },
-                }}
-                locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Lớp chưa có học viên — xếp học viên ở màn Xếp lớp" /> }}
-                components={{ header: { cell: (p) => <th {...p} style={{ ...p.style, background: C.bg2, color: C.title, fontWeight: 700, fontSize: 13 }} /> } }}
-                className="[&_.ant-table-tbody>tr.ant-table-row>td]:!py-[6px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[14px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[#263B5E]" />
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="text-[14px]" style={{ color: C.text }}>Hiển thị {rows.length ? (trang - 1) * page.limit + 1 : 0} - {Math.min(trang * page.limit, rows.length)} trong tổng số {rows.length} học viên</span>
-                <div className="ml-auto flex items-center gap-1.5">
-                  <button type="button" className={navBtn} style={{ borderColor: C.border, color: C.title }} disabled={trang <= 1} onClick={() => setPage((p) => ({ ...p, page: 1 }))}><FaAnglesLeft /></button>
-                  <Pagination size="small" current={trang} pageSize={page.limit} total={rows.length} showSizeChanger={false} onChange={(p) => setPage((s) => ({ ...s, page: p }))}
-                    className="[&_.ant-pagination-item-active]:!border-[#0878F9] [&_.ant-pagination-item-active]:!bg-[#0878F9] [&_.ant-pagination-item-active_a]:!text-white" />
-                  <button type="button" className={navBtn} style={{ borderColor: C.border, color: C.title }} disabled={trang >= soTrang} onClick={() => setPage((p) => ({ ...p, page: soTrang }))}><FaAnglesRight /></button>
-                  <Select size="small" value={page.limit} onChange={(l) => setPage({ page: 1, limit: l })} className="w-[96px]" options={[8, 20, 50, 100].map((n) => ({ value: n, label: `${n}/trang` }))} />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 2. Ghép giáo viên và xe */}
-          <div ref={refs.s2} className={CARD} style={{ ...cardStyle, order: 1, display: laB2 ? undefined : "none" }}>
-            <SectionHead so={2} icon={<FaUsers />} extra={!daXacThuc && (
-              <>
-                <button type="button" onClick={() => setNhomModal({ open: true, nhom: null })} className="flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[13px] font-bold text-white hover:bg-white/30">
-                  <FaPlus /> Thêm nhóm
+              {!daXacThuc && tabDs !== "hv" && (
+                <button type="button" onClick={() => setNhomModal({ open: true, nhom: null })} className="ml-auto flex h-9 items-center gap-2 rounded-lg border px-3 text-[14px] font-bold"
+                  style={{ borderColor: "#9cc3f5", color: C.sidebar }}>
+                  <FaPlus /> Thêm nhóm GV – xe
                 </button>
-                <button type="button" onClick={tuDong} disabled={busy || !conLai} className="flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-bold disabled:opacity-60" style={{ color: C.sidebar }}>
-                  {busy ? <Spin size="small" /> : <FaWandMagicSparkles />} Tự động ghép đề xuất
-                </button>
-              </>)}>
-              Ghép giáo viên và xe ({ct.hv_moi_nhom} học viên/1 GV - Xe)
-            </SectionHead>
-            <div className="flex gap-3 overflow-x-auto p-3">
-              {nhom.length ? nhom.map((n) => {
-                const du = n.giao_vien && (n.xe || !ct.bat_buoc_xe) && n.so_hv > 0;
-                return (
-                  <div key={n.id} className="flex w-[200px] shrink-0 flex-col gap-1.5 rounded-xl border p-3" style={{ borderColor: du ? "#bfe6cc" : C.border, background: "#fff", boxShadow: SHADOW }}>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[15px] font-extrabold" style={{ color: C.title }}>Nhóm {n.stt}</span>
-                      <span className="text-[12px]" style={{ color: C.sub }}>{n.so_hv} HV</span>
-                      <span className="ml-auto text-[16px]" style={{ color: du ? C.success : "#E8A10C" }}>{du ? <FaCircleCheck /> : <FaTriangleExclamation />}</span>
-                      {!daXacThuc && (
-                        <Dropdown trigger={["click"]} menu={{ items: [
-                          { key: "s", icon: <FaPen />, label: "Sửa giáo viên / xe", onClick: () => setNhomModal({ open: true, nhom: n }) },
-                          { key: "x", icon: <FaTrashCan />, danger: true, label: "Xoá nhóm", onClick: () => xoaNhom(n) },
-                        ] }}>
-                          <button type="button" aria-label="Thao tác nhóm" className="text-[14px]" style={{ color: C.sub }}><FaEllipsis /></button>
-                        </Dropdown>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 truncate text-[13px]" style={{ color: n.giao_vien ? C.title : C.danger }}><FaUser style={{ color: C.primary }} />{n.giao_vien || "Chưa có giáo viên"}</div>
-                    <div className="flex items-center gap-2 truncate text-[13px]" style={{ color: n.xe ? C.title : ct.bat_buoc_xe ? C.danger : C.sub }}>
-                      <FaCarSide style={{ color: C.primary }} />{n.xe || (ct.bat_buoc_xe ? "Chưa có xe" : "Mô tô — không cần xe")}
-                    </div>
-                    <button type="button" onClick={() => setXemNhom(n)} className="mt-1 rounded-lg py-1 text-[13px] font-bold" style={{ background: C.soft, color: C.sidebar }}>Xem DS</button>
-                  </div>
-                );
-              }) : (
-                <div className="w-full py-6 text-center text-[14px]" style={{ color: C.sub }}>
-                  Chưa có nhóm — bấm <b>Tự động ghép đề xuất</b> hoặc <b>Thêm nhóm</b>
-                </div>
               )}
             </div>
+            {tabDs === "hv" ? bangHv : (
+              <div className="p-3">
+                <Table rowKey={tabDs === "gv" ? "id" : "key"} size="small" pagination={false} scroll={{ x: 900 }}
+                  columns={tabDs === "gv" ? cotGv : cotXe} dataSource={tabDs === "gv" ? nhom : dsXe}
+                  locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tabDs === "gv" ? "Chưa có nhóm giáo viên – xe" : ct.bat_buoc_xe ? "Chưa có xe nào được ghép" : "Lớp mô tô — không cần xe tập lái"} /> }}
+                  components={{ header: { cell: (p) => <th {...p} style={{ ...p.style, background: C.bg2, color: C.title, fontWeight: 700, fontSize: 13 }} /> } }}
+                  className="[&_.ant-table-tbody>tr.ant-table-row>td]:!py-[6px] [&_.ant-table-tbody>tr.ant-table-row>td]:!text-[14px]" />
+              </div>
+            )}
           </div>
 
-          {/* Sang bước kế tiếp */}
-          <button type="button" onClick={() => cuon(laB2 ? "s3" : "s2")}
+          {/* Sang bước 2 */}
+          <button type="button" onClick={() => cuon("s2")}
             className="flex items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left text-white transition hover:brightness-105"
-            style={{ order: 3, background: `linear-gradient(110deg, ${C.sidebar}, ${C.primary})`, boxShadow: SHADOW }}>
+            style={{ background: `linear-gradient(110deg, ${C.sidebar}, ${C.primary})`, boxShadow: SHADOW }}>
             <span className="flex items-center gap-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[15px] font-extrabold" style={{ color: C.sidebar }}>{laB2 ? 3 : 2}</span>
+              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[15px] font-extrabold" style={{ color: C.sidebar }}>2</span>
               <span className="leading-tight">
-                <span className="block text-[17px] font-bold">{laB2 ? "Tiếp tục: Tổng quan khoá học & báo cáo" : "Tiếp tục: Ghép giáo viên – xe"}</span>
-                <span className="block text-[13px] opacity-90">
-                  {laB2
-                    ? nhomDu ? "Đã ghép xong — xem tổng quan, xác thực và in báo cáo" : `Còn ${conLai} học viên chưa ghép / nhóm chưa đủ GV – xe — vẫn xem được tổng quan`
-                    : `Chia ${tq.tong_hv} học viên thành nhóm ${ct.hv_moi_nhom} người, mỗi nhóm 1 giáo viên – 1 xe`}
-                </span>
+                <span className="block text-[17px] font-bold">Tiếp tục: Ghép giáo viên – xe</span>
+                <span className="block text-[13px] opacity-90">Chia {tq.tong_hv} học viên thành nhóm {ct.hv_moi_nhom} người, mỗi nhóm 1 giáo viên – 1 xe{canB1 ? " (+ xe B1)" : ""}</span>
               </span>
             </span>
             <FaChevronRight className="text-[20px]" />
@@ -421,35 +477,64 @@ export default function TienDoLop() {
 
         </div>
       </div>
+      ) : view === "b2" ? (
+        <GhepNhomView ct={ct} goiY={goiY} goiYB1={goiYB1} busy={busy} isFetching={isFetching} onTuDong={tuDong} onLamMoi={lamMoi}
+          onSuaNhom={(n) => setNhomModal({ open: true, nhom: n })} onThemNhom={(preset) => setNhomModal({ open: true, nhom: preset })}
+          onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onQuayLai={() => cuon("s1")} onTiep={() => cuon("s3")} onXemChiTiet={() => setChiTietOpen(true)} />
       ) : (
         <TongQuanLop ct={ct} ghiChu={ghiChu} setGhiChu={setGhiChu} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s2")}
           onLuuGhiChu={() => ghiChu !== (lop.ghi_chu_tien_do || "") && luuThongTin({ ghi_chu_tien_do: ghiChu })} />
       )}
 
-      <NhomModal open={nhomModal.open} lopId={lopId} hang={lop.hang} nhom={nhomModal.nhom} goiY={goiY} batBuocXe={ct.bat_buoc_xe}
+      <NhomModal open={nhomModal.open} lopId={lopId} hang={lop.hang} nhom={nhomModal.nhom} goiY={goiY} goiYB1={goiYB1} canB1={canB1} batBuocXe={ct.bat_buoc_xe}
         onClose={() => setNhomModal({ open: false, nhom: null })} onSaved={() => { setNhomModal({ open: false, nhom: null }); lamMoi(); }} />
 
       <Modal open={!!xemNhom} onCancel={() => setXemNhom(null)} footer={null} width={640} destroyOnHidden
         title={xemNhom ? `Nhóm ${xemNhom.stt} — ${xemNhom.giao_vien || "chưa có giáo viên"}${xemNhom.xe ? ` · ${xemNhom.xe}` : ""}` : ""}>
+        {xemNhom && !daXacThuc && hv.filter((h) => h.nhom_id === xemNhom.id).length < ct.hv_moi_nhom && (
+          <div className="mb-2 flex items-center gap-2 rounded-lg px-3 py-2 text-[13px]" style={{ background: C.bg2, color: C.title }}>
+            <FaUserPlus style={{ color: C.primary }} /> Thêm học viên chưa ghép:
+            <Select size="small" showSearch placeholder={hv.some((h) => !h.nhom_id) ? "Chọn học viên..." : "Không còn học viên chưa ghép"} className="min-w-[260px] flex-1" value={null}
+              disabled={busy || !hv.some((h) => !h.nhom_id)} optionFilterProp="label"
+              options={hv.filter((h) => !h.nhom_id).map((h) => ({ value: h.id, label: `${h.ho_ten} — ${h.ma_ho_so}` }))}
+              onChange={(v) => goi(() => tdGanNhom(lopId, [v], xemNhom.id), "Đã thêm vào nhóm")} />
+          </div>
+        )}
         {xemNhom && (
           <Table rowKey="id" size="small" pagination={false} dataSource={hv.filter((h) => h.nhom_id === xemNhom.id)}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nhóm chưa có học viên — tick học viên ở mục 1 rồi chọn 'Đưa vào nhóm'" /> }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nhóm chưa có học viên" /> }}
             columns={[
               { title: "STT", width: 50, align: "center", render: (_, __, i) => i + 1 },
               { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
               { title: "Họ và tên", dataIndex: "ho_ten" },
               { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 100, render: (v) => fmtDate(v) },
               ...(daXacThuc ? [] : [{
-                title: "", width: 40, align: "center",
+                title: "", width: 70, align: "center",
                 render: (_, h) => (
+                  <span className="flex items-center justify-center gap-2">
+                  {suaHv && (
+                    <Tooltip title="Thay bằng học viên khác (khỏi lớp)">
+                      <button type="button" aria-label="Thay học viên" style={{ color: C.primary }} onClick={() => setThayModal({ open: true, hvCu: h })}><FaRightLeft /></button>
+                    </Tooltip>
+                  )}
                   <Tooltip title="Bỏ khỏi nhóm">
                     <button type="button" aria-label="Bỏ khỏi nhóm" style={{ color: C.danger }} onClick={() => goi(() => tdGanNhom(lopId, [h.id], null), "Đã bỏ khỏi nhóm")}><FaXmark /></button>
                   </Tooltip>
+                  </span>
                 ),
               }]),
             ]} />
         )}
       </Modal>
+
+      <Modal open={chiTietOpen} onCancel={() => setChiTietOpen(false)} footer={null} width="min(1200px, 96vw)" destroyOnHidden
+        title={`Danh sách chi tiết — lớp ${tenLop(lop)} (tick học viên rồi chọn "Đưa vào nhóm")`}>
+        {bangHv}
+      </Modal>
+
+      <ThayHocVienModal open={thayModal.open} lopId={lopId} hang={lop.hang} hvCu={thayModal.hvCu} conCho={lop.suc_chua ? Math.max(0, lop.suc_chua - hv.length) : null}
+        onClose={() => setThayModal({ open: false, hvCu: null })}
+        onSaved={() => { setThayModal({ open: false, hvCu: null }); setXemNhom(null); lamMoi(); }} />
 
       <Modal open={xemBaoCao} onCancel={() => setXemBaoCao(false)} width="min(1000px, 96vw)" destroyOnHidden title={`Xem trước báo cáo lớp ${tenLop(lop)}`}
         footer={[

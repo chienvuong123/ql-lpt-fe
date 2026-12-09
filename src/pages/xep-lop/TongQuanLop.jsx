@@ -1,11 +1,12 @@
 import { useState } from "react";
-import { Input, Modal, Tooltip } from "antd";
+import { Checkbox, Input, Modal, Tooltip, message } from "antd";
 import {
   FaGraduationCap, FaRegCalendarDays, FaUsers, FaChalkboardUser, FaCarSide, FaCircleCheck, FaTriangleExclamation, FaCircleXmark,
-  FaClock, FaChartColumn, FaFileLines, FaEye, FaDownload, FaPenToSquare, FaShieldHalved, FaPrint, FaArrowLeft, FaListOl, FaLock, FaXmark,
+  FaClock, FaChartColumn, FaFileLines, FaEye, FaDownload, FaPenToSquare, FaShieldHalved, FaPrint, FaArrowLeft, FaListOl, FaLock, FaXmark, FaFileExcel,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import { inHtml } from "../../util/inAn";
+import { lhvXuatExcel, errMsg } from "../../apis/apiTiepSinh";
 import { fmtDate } from "../tiep-sinh/tiepSinhShared";
 import { baoCaoLopHtml, dsBaoCao } from "./baoCaoLop";
 import InBaoCaoSoModal from "./InBaoCaoSoModal";
@@ -60,6 +61,27 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
   ].filter(Boolean);
 
   const inBaoCao = (keys) => inHtml(baoCaoLopHtml(ct, keys));
+  const [xuat, setXuat] = useState(null); // { kem_anh, thu_muc }
+  const [dangXuat, setDangXuat] = useState(false);
+  // DS theo mẫu để nhập tự động: tạm xuất Excel danh sách lớp (có GV / xe nếu là lớp ô tô)
+  const xuatExcel = async () => {
+    setDangXuat(true);
+    try {
+      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      message.success("Đã xuất danh sách Excel");
+      setXuat(null);
+    } catch (e) {
+      message.error(errMsg(e, "Xuất Excel thất bại"));
+    } finally {
+      setDangXuat(false);
+    }
+  };
 
   return (
     <div className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)_300px]">
@@ -80,7 +102,7 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
             <div className="mt-1 grid grid-cols-3 gap-2">
               <Tile icon={<FaUsers />} value={tq.tong_hv} label="Học viên" color={C.primary} bg={C.bg2} />
               <Tile icon={<FaChalkboardUser />} value={tq.giao_vien} label="Giáo viên" color={C.success} bg="#E6F7EC" />
-              <Tile icon={<FaCarSide />} value={tq.xe} label="Xe tập lái" color={C.purple} bg="#F1EAFF" />
+              <Tile icon={<FaCarSide />} value={tq.xe + (tq.xe_b1 || 0)} label="Xe tập lái" color={C.purple} bg="#F1EAFF" />
             </div>
             <div className="mt-1 rounded-xl p-3" style={{ background: C.bg2 }}>
               <div className="mb-1.5 flex items-center text-[14px] font-bold" style={{ color: C.title }}>
@@ -125,7 +147,7 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
             <Tile icon={<FaUsers />} value={tq.tong_hv} label="Tổng học viên" color={C.primary} bg={C.bg2} />
             <Tile icon={<FaListOl />} value={nhom.length} label="Nhóm học" color={C.success} bg="#E6F7EC" />
             <Tile icon={<FaChalkboardUser />} value={tq.giao_vien} label="Giáo viên" color={C.sidebar} bg={C.bg2} />
-            <Tile icon={<FaCarSide />} value={tq.xe} label="Xe tập lái" color={C.purple} bg="#F1EAFF" />
+            <Tile icon={<FaCarSide />} value={tq.xe + (tq.xe_b1 || 0)} label={tq.xe_b1 ? `Xe (${tq.xe} TL + ${tq.xe_b1} B1)` : "Xe tập lái"} color={C.purple} bg="#F1EAFF" />
             <Tile icon={<FaCircleCheck />} value={`${pct}%`} label="Hoàn thành ghép" color={C.success} bg="#E6F7EC" />
           </div>
         </div>
@@ -259,6 +281,12 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
                 <FaPrint className="text-[20px]" /> In báo cáo gửi Sở (PDF)
               </button>
             </Tooltip>
+            <button type="button" onClick={() => setXuat({ kem_anh: false, thu_muc: false })}
+              className="flex h-[56px] w-full items-center justify-center gap-3 rounded-2xl border-2 bg-white font-bold"
+              style={{ borderColor: "#9fd9b4", color: "#15803d" }}>
+              <FaFileExcel className="text-[22px]" />
+              <span className="flex flex-col items-start leading-tight"><span className="text-[15px]">Xuất DS theo mẫu (Excel)</span><span className="text-[12px] font-medium">(để nhập tự động)</span></span>
+            </button>
             <button type="button" onClick={onQuayLai}
               className="flex h-[56px] items-center justify-center gap-3 rounded-2xl border-2 bg-white font-bold"
               style={{ borderColor: "#9cc3f5", color: C.sidebar }}>
@@ -269,6 +297,18 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
         </div>
       </div>
 
+      <Modal open={!!xuat} onCancel={() => setXuat(null)} onOk={xuatExcel} confirmLoading={dangXuat} okText="Xuất Excel" cancelText="Huỷ" destroyOnHidden
+        title={`Xuất danh sách lớp ${tenLop(lop)} (Excel)`}>
+        {xuat && (
+          <div className="flex flex-col gap-2 py-2">
+            <div className="text-[13px]" style={{ color: C.text }}>
+              Danh sách {tq.tong_hv} học viên{ct.bat_buoc_xe ? " kèm giáo viên, xe tập lái" : ""} — dùng để nhập tự động (mẫu điền tự động sẽ bổ sung sau).
+            </div>
+            <Checkbox checked={xuat.kem_anh} onChange={(e) => setXuat((x) => ({ ...x, kem_anh: e.target.checked }))}>Gắn ảnh học viên vào file Excel</Checkbox>
+            <Checkbox checked={xuat.thu_muc} onChange={(e) => setXuat((x) => ({ ...x, thu_muc: e.target.checked }))}>Tải kèm thư mục ảnh học viên (.zip)</Checkbox>
+          </div>
+        )}
+      </Modal>
       {inSo && <InBaoCaoSoModal open ct={ct} choIn={daXacThuc} onClose={() => setInSo(false)} />}
       <Modal open={!!xem} onCancel={() => setXem(null)} width="min(1000px, 96vw)" destroyOnHidden footer={null} title={xem ? `Xem trước — ${xem.title}` : ""}>
         {xem && <iframe title="Xem trước báo cáo" className="h-[72vh] w-full rounded border" srcDoc={baoCaoLopHtml(ct, xem.keys)} />}

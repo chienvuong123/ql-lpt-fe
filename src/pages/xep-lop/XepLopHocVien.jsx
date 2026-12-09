@@ -6,8 +6,9 @@ import {
   FaHouse, FaRegCalendarDays, FaUsers, FaUserGroup, FaPlus, FaMagnifyingGlass, FaArrowsRotate, FaCircleCheck,
   FaGraduationCap, FaTrashCan, FaLocationDot, FaQrcode, FaRightLeft, FaPrint, FaRotateLeft, FaCheck, FaCircleInfo,
   FaEllipsisVertical, FaPen, FaXmark, FaAnglesLeft, FaAnglesRight, FaBookOpen, FaLayerGroup, FaCarSide, FaGear, FaFileImport, FaRegClock, FaUpRightAndDownLeftFromCenter,
+  FaUserTie, FaCar, FaArrowsRotate as FaDoiXe, FaTriangleExclamation,
 } from "react-icons/fa6";
-import { getXlDuDieuKien, getXlLop, getXlChiTietLop, xlThemVaoLop, xlBoKhoiLop, xlVaoKhoa, xlXoaLop, errMsg } from "../../apis/apiTiepSinh";
+import { getXlDuDieuKien, getXlLop, getXlChiTietLop, xlThemVaoLop, xlBoKhoiLop, xlVaoKhoa, xlXoaLop, getOtoGiaoVien, otoLuuGiaoVien, otoThemVaoLop, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, fmtDate, fmtDateTime, useNow } from "../tiep-sinh/tiepSinhShared";
 import { inHtml } from "../ke-toan/phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
@@ -15,7 +16,27 @@ import LopModal from "./LopModal";
 import QuetQrModal from "./QuetQrModal";
 import QuanLyDauMoiModal from "./QuanLyDauMoiModal";
 import LopHocVienModal from "./LopHocVienModal";
-import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml } from "./xepLopShared";
+import { DoiXeModal, GiaoVienXeModal } from "./OtoModals";
+import LopOtoModal from "./LopOtoModal";
+import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml, canXeB1, HV_MOI_GV } from "./xepLopShared";
+
+const khoaGv = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+/** Xe mặc định theo setup GV: lớp B1 dùng xe B1; lớp B2 / C1 dùng xe chính + xe B1 đi kèm */
+const xeMacDinh = (gv, hang) => (String(hang || "").toUpperCase() === "B1"
+  ? { xe: gv?.xe_b1 || null, xe_b1: null }
+  : { xe: gv?.xe_chinh || null, xe_b1: canXeB1(hang) ? gv?.xe_b1 || null : null });
+
+function OXe({ nhan, bienSo, canhBao }) {
+  return (
+    <div className="flex h-12 min-w-[150px] items-center gap-2.5 rounded-xl border bg-white px-3" style={{ borderColor: bienSo ? C.border : "#FFD3A8", boxShadow: SHADOW }}>
+      <FaCar className="text-[22px]" style={{ color: bienSo ? C.sidebar : "#E8730C" }} />
+      <div className="flex flex-col leading-tight">
+        <span className="text-[11.5px] font-semibold" style={{ color: C.sub }}>{nhan}</span>
+        <span className="text-[15px] font-extrabold" style={{ color: bienSo ? C.title : "#E8730C" }}>{bienSo || canhBao}</span>
+      </div>
+    </div>
+  );
+}
 
 const CARD = "rounded-[18px] border bg-white";
 // Cột ẩn/hiện của bảng "đủ điều kiện" (lưu theo máy)
@@ -72,7 +93,9 @@ function useCao(macDinh) {
   return [ref, cao];
 }
 
-export default function XepLopHocVien() {
+/** oto = true: màn "Vào khóa ô tô" — chọn GV (xe tự gắn theo GV) rồi chọn tối đa 5 HV / GV */
+export default function XepLopHocVien({ oto = false }) {
+  const loai = oto ? "oto" : "moto";
   const [bangRef, caoBang] = useCao(400);
   const [bangLopRef, caoBangLop] = useCao(300);
   const qc = useQueryClient();
@@ -104,7 +127,7 @@ export default function XepLopHocVien() {
   }, [cotAn]);
 
   // Lớp dự kiến
-  const { data: lopRes, isLoading: lopLoading } = useQuery({ queryKey: ["xl-lop"], queryFn: () => getXlLop(), staleTime: 0 });
+  const { data: lopRes, isLoading: lopLoading } = useQuery({ queryKey: ["xl-lop", "ds", loai], queryFn: () => getXlLop({ loai }), staleTime: 0 });
   const dsLop = useMemo(() => lopRes?.data || [], [lopRes]);
   useEffect(() => {
     if (dsLop.length && !dsLop.some((l) => l.id === lopId)) setLopId(dsLop[0].id);
@@ -112,12 +135,85 @@ export default function XepLopHocVien() {
   }, [dsLop, lopId]);
   const lop = dsLop.find((l) => l.id === lopId) || null;
 
+  // ─── Ô tô: nhóm GV – xe đang chọn (chưa xác nhận) ───
+  const [gvChon, setGvChon] = useState(null); // tên GV đang chọn HV
+  const [nhomChon, setNhomChon] = useState({}); // khoaGv -> { giao_vien, xe, xe_b1, ids }
+  const [moGv, setMoGv] = useState(false);
+  const [doiXeOpen, setDoiXeOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
+  const { data: gvRes, isFetching: gvLoading } = useQuery({
+    queryKey: ["oto-gv", "lop", lopId], queryFn: () => getOtoGiaoVien({ lop_id: lopId || undefined }), enabled: oto, staleTime: 0,
+  });
+  const dsGv = useMemo(() => gvRes?.data || [], [gvRes]);
+  const gvInfo = dsGv.find((g) => khoaGv(g.giao_vien) === khoaGv(gvChon)) || null;
+  const nhomHienTai = gvChon ? nhomChon[khoaGv(gvChon)] || null : null;
+  const xeHienTai = nhomHienTai || xeMacDinh(gvInfo, lop?.hang);
+  const daCoTrongLop = gvInfo?.da_co_trong_lop || 0;
+  const soDangChonGv = (nhomHienTai?.ids.length || 0) + daCoTrongLop;
+  const dsChon = oto ? Object.values(nhomChon).flatMap((n) => n.ids) : checked;
+  const chuSoHuu = useMemo(() => {
+    const m = new Map();
+    Object.values(nhomChon).forEach((n) => n.ids.forEach((id) => m.set(id, n.giao_vien)));
+    return m;
+  }, [nhomChon]);
+
   // Đổi lớp -> lọc sẵn theo hạng của lớp, bỏ các dòng đang tick
   useEffect(() => {
     setLoc((l) => ({ ...l, hang: lop?.hang || undefined }));
     setPage((p) => ({ ...p, page: 1 }));
     setChecked([]);
+    setNhomChon({});
+    setGvChon(null);
   }, [lop?.id, lop?.hang]);
+
+  const chonGv = (ten) => {
+    setGvChon(ten || null);
+    setMoGv(false);
+  };
+  const thongBaoDu = (ten) => Modal.success({
+    title: `Đã chọn đủ ${HV_MOI_GV} học viên cho GV ${ten}`,
+    content: "Hãy chọn giáo viên tiếp theo để tiếp tục xếp học viên.",
+    okText: "Chọn giáo viên tiếp theo",
+    onOk: () => setTimeout(() => setMoGv(true), 150),
+  });
+  /** Tick / bỏ tick HV cho GV đang chọn (tối đa 5 / GV, tính cả HV đã có trong lớp) */
+  const chonHvOto = (ids, them) => {
+    if (!lop) return message.warning("Chưa có lớp — bấm “Tạo lớp mới” trước");
+    if (!gvChon) {
+      setMoGv(true);
+      return message.warning("Chọn giáo viên & xe tập lái trước (bước 1)");
+    }
+    const k = khoaGv(gvChon);
+    const cu = nhomChon[k] || { giao_vien: gvChon, ...xeMacDinh(gvInfo, lop.hang), ids: [] };
+    if (!them) {
+      setNhomChon((s) => ({ ...s, [k]: { ...cu, ids: cu.ids.filter((x) => !ids.includes(x)) } }));
+      return;
+    }
+    const khac = ids.filter((id) => chuSoHuu.has(id) && khoaGv(chuSoHuu.get(id)) !== k);
+    if (khac.length && khac.length === ids.length) return message.info(`Học viên đã được chọn cho GV ${chuSoHuu.get(khac[0])}`);
+    const moi = ids.filter((id) => !chuSoHuu.has(id));
+    const conCho = HV_MOI_GV - daCoTrongLop - cu.ids.length;
+    if (conCho <= 0) return thongBaoDu(gvChon);
+    const lay = moi.slice(0, conCho);
+    setNhomChon((s) => ({ ...s, [k]: { ...cu, ids: [...cu.ids, ...lay] } }));
+    if (moi.length > lay.length) message.warning(`Mỗi giáo viên tối đa ${HV_MOI_GV} học viên — chỉ lấy thêm ${lay.length}`);
+    if (lay.length === conCho) thongBaoDu(gvChon);
+  };
+  const apDungXe = async ({ xe, xe_b1, luu_mac_dinh }) => {
+    const k = khoaGv(gvChon);
+    setNhomChon((s) => ({ ...s, [k]: { ...(s[k] || { giao_vien: gvChon, ids: [] }), xe, xe_b1 } }));
+    setDoiXeOpen(false);
+    if (luu_mac_dinh && gvInfo) {
+      try {
+        const laB1 = String(lop?.hang).toUpperCase() === "B1";
+        await otoLuuGiaoVien({ ...gvInfo, ...(laB1 ? { xe_b1: xe } : { xe_chinh: xe, ...(xe_b1 ? { xe_b1 } : {}) }) });
+        message.success(`Đã lưu xe mặc định cho GV ${gvInfo.giao_vien}`);
+        qc.invalidateQueries({ queryKey: ["oto-gv"] });
+      } catch (e) {
+        message.error(errMsg(e, "Không lưu được xe mặc định"));
+      }
+    }
+  };
 
   const { data: ctRes, isFetching: ctLoading } = useQuery({
     queryKey: ["xl-lop", lopId], queryFn: () => getXlChiTietLop(lopId), enabled: !!lopId, staleTime: 0,
@@ -125,7 +221,7 @@ export default function XepLopHocVien() {
   const trongLop = ctRes?.data?.lop?.id === lopId ? ctRes.data.hoc_vien : [];
 
   // Học viên đủ điều kiện (kế toán đã thu đủ), chưa xếp lớp
-  const params = useMemo(() => ({ ...loc, search: loc.search || undefined, ...page }), [loc, page]);
+  const params = useMemo(() => ({ ...loc, search: loc.search || undefined, ...page, loai }), [loc, page, loai]);
   const { data: dsRes, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["xl-du-dk", params], queryFn: () => getXlDuDieuKien(params), staleTime: 0, refetchInterval: 30000, placeholderData: keepPreviousData,
   });
@@ -139,11 +235,11 @@ export default function XepLopHocVien() {
   // Máy quét cầm tay "gõ" mã rất nhanh rồi Enter: quét ở bất kỳ đâu trên trang -> mở popup xử lý luôn
   const quetRef = useRef({ buf: "", t: 0, nhanh: 0 });
   const trangThaiRef = useRef({});
-  trangThaiRef.current = { lop, qrOpen, lopModalOpen: lopModal.open || dauMoiOpen || lopHvOpen };
+  trangThaiRef.current = { lop, qrOpen, oto, lopModalOpen: lopModal.open || dauMoiOpen || lopHvOpen || setupOpen || doiXeOpen };
   useEffect(() => {
     const onKey = (e) => {
       const st = trangThaiRef.current;
-      if (st.qrOpen || st.lopModalOpen || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (st.oto || st.qrOpen || st.lopModalOpen || e.ctrlKey || e.altKey || e.metaKey) return; // ô tô: xếp theo GV, không quét QR
       const q = quetRef.current;
       const now = Date.now();
       if (e.key === "Enter") {
@@ -171,6 +267,7 @@ export default function XepLopHocVien() {
   const lamMoi = () => {
     qc.invalidateQueries({ queryKey: ["xl-lop"] });
     qc.invalidateQueries({ queryKey: ["xl-du-dk"] });
+    if (oto) qc.invalidateQueries({ queryKey: ["oto-gv"] });
   };
   const doiLoc = (k, v) => {
     if (k === "cu_den_moi") localStorage.setItem("xep-lop-cu-den-moi", v ? "1" : "0");
@@ -181,7 +278,32 @@ export default function XepLopHocVien() {
   const conTrong = lop ? Math.max(0, lop.suc_chua - lop.si_so) : 0;
   const pct = lop ? Math.round((lop.si_so / Math.max(1, lop.suc_chua)) * 100) : 0;
 
+  const xacNhanOto = async () => {
+    if (!lop) return message.warning("Chưa có lớp — bấm “Tạo lớp mới” trước");
+    const nhom = Object.values(nhomChon).filter((n) => n.ids.length);
+    if (!nhom.length) return message.warning("Chọn giáo viên rồi tick chọn học viên");
+    if (dsChon.length > conTrong) return message.warning(`Lớp chỉ còn ${conTrong} chỗ trống`);
+    const thieuXe = nhom.filter((n) => !n.xe || (canXeB1(lop.hang) && !n.xe_b1));
+    if (thieuXe.length) {
+      setGvChon(thieuXe[0].giao_vien);
+      return message.warning(`GV ${thieuXe[0].giao_vien} chưa đủ xe${canXeB1(lop.hang) ? " (xe tập lái + xe B1)" : ""} — bấm “Đổi xe” để chọn`);
+    }
+    setSaving(true);
+    try {
+      await otoThemVaoLop(lop.id, nhom.map(({ giao_vien, xe, xe_b1, ids }) => ({ giao_vien, xe, xe_b1, ids })));
+      message.success(`Đã đưa ${dsChon.length} học viên (${nhom.length} giáo viên) vào lớp ${tenLop(lop)}`);
+      setNhomChon({});
+      setGvChon(null);
+      lamMoi();
+    } catch (e) {
+      message.error(errMsg(e, "Không đưa được vào lớp"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const xacNhan = async () => {
+    if (oto) return xacNhanOto();
     if (!lop) return message.warning("Chưa có lớp — bấm “Tạo lớp mới” trước");
     if (!checked.length) return message.warning("Tick chọn học viên trong danh sách đủ điều kiện");
     if (checked.length > conTrong) return message.warning(`Lớp chỉ còn ${conTrong} chỗ trống`);
@@ -298,8 +420,19 @@ export default function XepLopHocVien() {
       )),
     },
   ];
+  if (oto) {
+    COT.splice(3, 0, {
+      key: "gv_chon", title: "Giáo viên", width: 150, always: true,
+      render: (_, r) => (chuSoHuu.has(r.id) ? (
+        <span className="inline-flex max-w-full items-center gap-1 truncate rounded-md px-2 py-0.5 text-[12.5px] font-semibold"
+          style={khoaGv(chuSoHuu.get(r.id)) === khoaGv(gvChon) ? { background: "#DCF5E5", color: C.success } : { background: "#EDE3FF", color: C.purple }}>
+          <FaUserTie className="shrink-0" /> <span className="truncate">{chuSoHuu.get(r.id)}</span>
+        </span>
+      ) : <span style={{ color: C.sub }}>—</span>),
+    });
+  }
   const columns = COT.filter((c) => c.always || !cotAn.includes(c.key))
-    .map((c) => ({ ...c, always: undefined, dataIndex: ["stt", "trang_thai", "thu_hoc_phi"].includes(c.key) ? undefined : c.key }));
+    .map((c) => ({ ...c, always: undefined, dataIndex: ["stt", "trang_thai", "thu_hoc_phi", "gv_chon"].includes(c.key) ? undefined : c.key }));
   const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
@@ -318,8 +451,8 @@ export default function XepLopHocVien() {
             <FaHouse />
           </span>
           <div>
-            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Quản lý xếp lớp học viên</div>
-            <div className="text-[15px]" style={{ color: C.text }}>Chọn học viên đủ điều kiện để đưa vào lớp học</div>
+            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Quản lý xếp lớp học viên — {oto ? "Ô tô" : "Mô tô"}</div>
+            <div className="text-[15px]" style={{ color: C.text }}>{oto ? "Chọn giáo viên phụ trách, xe tập lái và đưa học viên vào lớp học" : "Chọn học viên đủ điều kiện để đưa vào lớp học"}</div>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -370,10 +503,92 @@ export default function XepLopHocVien() {
             </button>
           </div>
 
+          {oto && (
+            <div className="flex shrink-0 flex-col gap-2 rounded-[18px] border-2 bg-white px-4 py-3" style={{ borderColor: "#c9a5ff", boxShadow: SHADOW }}>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="flex items-center gap-2 text-[16px] font-bold" style={{ color: C.sidebar }}>
+                  <FaUserTie className="text-[20px]" />
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full text-[13px] text-white" style={{ background: C.primary }}>1</span>
+                  Chọn giáo viên & xe tập lái <span className="text-red-500">(bắt buộc)</span>
+                </span>
+                <Select showSearch allowClear value={gvChon || undefined} onChange={chonGv} open={moGv} onOpenChange={setMoGv}
+                  disabled={!lop} loading={gvLoading} placeholder={lop ? "Chọn giáo viên" : "Chọn lớp trước"}
+                  className="h-11 min-w-[240px] flex-1 [&_.ant-select-selector]:!rounded-xl [&_.ant-select-selection-item]:!font-bold" popupMatchSelectWidth={420}
+                  filterOption={(q, o) => o.tim.includes(q.toLowerCase())}
+                  options={dsGv.map((g) => {
+                    const xe = xeMacDinh(g, lop?.hang);
+                    const dangChon = nhomChon[khoaGv(g.giao_vien)]?.ids.length || 0;
+                    const so = g.da_co_trong_lop + dangChon;
+                    return {
+                      value: g.giao_vien, tim: `${g.giao_vien} ${g.xe_chinh || ""} ${g.xe_b1 || ""}`.toLowerCase(),
+                      label: (
+                        <span className="flex items-center gap-2">
+                          <span className="truncate">{g.giao_vien}</span>
+                          {so > 0 && <span className="ml-auto shrink-0 rounded-full px-2 text-[11.5px] font-bold" style={so >= HV_MOI_GV ? { background: "#DCF5E5", color: C.success } : { background: C.soft, color: C.sidebar }}>{so}/{HV_MOI_GV}</span>}
+                        </span>
+                      ),
+                      xe, lopKhac: g.lop_khac,
+                    };
+                  })}
+                  optionRender={({ data, label }) => (
+                    <div className="flex flex-col py-0.5">
+                      <div className="font-semibold">{label}</div>
+                      <div className="text-[12px]" style={{ color: C.sub }}>
+                        {[data.xe.xe, data.xe.xe_b1].filter(Boolean).join(" + ") || <span className="text-orange-500">Chưa setup xe</span>}
+                        {data.lopKhac?.length > 0 && <span className="ml-2 text-orange-500">· Đang dạy {data.lopKhac.join(", ")}</span>}
+                      </div>
+                    </div>
+                  )} />
+                {gvChon && (
+                  <>
+                    <OXe nhan={`Xe tập lái (${lop?.hang || ""})`} bienSo={xeHienTai.xe} canhBao="Chưa có xe" />
+                    {canXeB1(lop?.hang) && <OXe nhan="Xe BSTĐ (B1)" bienSo={xeHienTai.xe_b1} canhBao="Chưa có xe B1" />}
+                    <button type="button" onClick={() => setDoiXeOpen(true)}
+                      className="flex h-12 items-center gap-1.5 rounded-xl border bg-white px-3 text-[14px] font-bold transition hover:border-blue-400"
+                      style={{ borderColor: C.border, color: C.primary, boxShadow: SHADOW }}>
+                      <FaDoiXe /> Đổi xe
+                    </button>
+                  </>
+                )}
+                <Tooltip title="Setup giáo viên – xe (xe tự gắn theo GV)">
+                  <button type="button" aria-label="Setup GV – xe" onClick={() => setSetupOpen(true)}
+                    className="flex h-12 w-12 items-center justify-center rounded-xl border bg-white text-[18px] transition hover:border-blue-400"
+                    style={{ borderColor: C.border, color: C.sidebar, boxShadow: SHADOW }}>
+                    <FaGear />
+                  </button>
+                </Tooltip>
+              </div>
+              {(gvInfo?.lop_khac?.length > 0 || Object.values(nhomChon).some((n) => n.ids.length)) && (
+                <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                  {gvInfo?.lop_khac?.length > 0 && (
+                    <span className="flex items-center gap-1.5 font-semibold text-orange-600"><FaTriangleExclamation /> GV đang dạy: {gvInfo.lop_khac.join(", ")}</span>
+                  )}
+                  {Object.values(nhomChon).filter((n) => n.ids.length).map((n) => (
+                    <span key={khoaGv(n.giao_vien)} role="button" tabIndex={0} onClick={() => setGvChon(n.giao_vien)} onKeyDown={(e) => e.key === "Enter" && setGvChon(n.giao_vien)}
+                      className="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold"
+                      style={khoaGv(n.giao_vien) === khoaGv(gvChon) ? { borderColor: C.success, background: "#DCF5E5", color: C.success } : { borderColor: "#c9a5ff", background: "#F5EEFF", color: C.purple }}>
+                      <FaUserTie /> {n.giao_vien}: {n.ids.length} HV
+                      <FaXmark className="hover:opacity-60" onClick={(e) => { e.stopPropagation(); setNhomChon((s) => { const c = { ...s }; delete c[khoaGv(n.giao_vien)]; return c; }); }} />
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           <div className={`${CARD} flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden`} style={cardStyle}>
             <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 py-2.5 text-white" style={{ background: HEAD }}>
-              <span className="flex flex-1 items-center gap-2.5 text-[17px] font-bold"><FaUsers /> Danh sách học viên đủ điều kiện ({total})</span>
-              <button type="button" onClick={() => navigate("/xep-lop-nhap-hang-loat")}
+              {oto ? (
+                <span className="flex flex-1 items-center gap-2.5 text-[17px] font-bold">
+                  <FaUsers />
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[13px]" style={{ color: C.primary }}>2</span>
+                  Chọn học viên để đưa vào lớp ({gvChon ? soDangChonGv : 0}/{HV_MOI_GV})
+                  <span className="text-[13px] font-medium opacity-90">· đủ điều kiện {total}</span>
+                </span>
+              ) : (
+                <span className="flex flex-1 items-center gap-2.5 text-[17px] font-bold"><FaUsers /> Danh sách học viên đủ điều kiện ({total})</span>
+              )}
+              <button type="button" onClick={() => navigate(oto ? "/xep-lop-nhap-hang-loat?ve=oto" : "/xep-lop-nhap-hang-loat")}
                 className="flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/70 px-3 py-1 text-[13px] font-bold text-white transition hover:brightness-110"
                 style={{ background: `linear-gradient(180deg, #a874ff, ${C.purple})` }}>
                 <FaFileImport /> Nhập DS hàng loạt
@@ -409,7 +624,12 @@ export default function XepLopHocVien() {
               <div ref={bangRef} className="min-h-0 flex-1">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} pagination={false}
                 loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: tableWidth, y: Math.max(100, caoBang - 58) }}
-                rowSelection={{
+                rowSelection={oto ? {
+                  selectedRowKeys: dsChon, columnWidth: 44, fixed: true,
+                  getCheckboxProps: (r) => ({ disabled: chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon) }),
+                  onSelect: (r, chon) => chonHvOto([r.id], chon),
+                  onSelectAll: (chon, _, doi) => chonHvOto(doi.map((r) => r.id), chon),
+                } : {
                   selectedRowKeys: checked, columnWidth: 44, fixed: true,
                   onChange: (keys) => {
                     const trang = rows.map((r) => r.id);
@@ -417,10 +637,15 @@ export default function XepLopHocVien() {
                   },
                 }}
                 onRow={(r) => ({
-                  onClick: () => setChecked((cu) => (cu.includes(r.id) ? cu.filter((x) => x !== r.id) : [...cu, r.id])),
+                  onClick: () => (oto
+                    ? (chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon)
+                      ? message.info(`Học viên đã được chọn cho GV ${chuSoHuu.get(r.id)} — bấm tên GV ở bước 1 để sửa`)
+                      : chonHvOto([r.id], !chuSoHuu.has(r.id)))
+                    : setChecked((cu) => (cu.includes(r.id) ? cu.filter((x) => x !== r.id) : [...cu, r.id]))),
                   className: "cursor-pointer",
                 })}
-                rowClassName={(r) => (checked.includes(r.id) ? "[&>td]:!bg-[#EAF3FF]" : "")}
+                rowClassName={(r) => (oto && chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon) ? "[&>td]:!bg-[#F5EEFF] opacity-70"
+                  : dsChon.includes(r.id) ? "[&>td]:!bg-[#EAF3FF]" : "")}
                 locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có học viên đã đóng đủ học phí (hoặc đã xếp lớp hết)" /> }}
                 components={{
                   header: {
@@ -522,7 +747,7 @@ export default function XepLopHocVien() {
                 Danh sách học viên trong lớp ({trongLop.length})
               </button>
               {lop && (
-                <Tooltip title="Mở danh sách chi tiết (ảnh, học phí, đào tạo, xuất Excel)">
+                <Tooltip title={oto ? "Kiểm tra & xác nhận danh sách (phân công GV – xe, cảnh báo, xuất Excel)" : "Mở danh sách chi tiết (ảnh, học phí, đào tạo, xuất Excel)"}>
                   <button type="button" aria-label="Mở rộng" onClick={() => setLopHvOpen(true)} className="text-[16px] text-white hover:opacity-80">
                     <FaUpRightAndDownLeftFromCenter />
                   </button>
@@ -545,8 +770,15 @@ export default function XepLopHocVien() {
               columns={[
                 { title: "STT", width: 44, align: "center", render: (_, __, i) => i + 1 },
                 { title: "Họ và tên", dataIndex: "ho_ten", ellipsis: true },
-                { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 92, align: "center", render: (v) => fmtDate(v) },
-                { title: "CCCD", dataIndex: "cccd", width: 112 },
+                ...(oto ? [{
+                  title: "Giáo viên – xe", dataIndex: "giao_vien", width: 160, ellipsis: true,
+                  render: (v, r) => (v ? (
+                    <Tooltip title={[r.xe, r.xe_b1].filter(Boolean).join(" + ")}><span className="font-semibold" style={{ color: C.sidebar }}>{v}</span></Tooltip>
+                  ) : <span className="text-orange-500">Chưa ghép GV</span>),
+                }] : [
+                  { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 92, align: "center", render: (v) => fmtDate(v) },
+                  { title: "CCCD", dataIndex: "cccd", width: 112 },
+                ]),
                 {
                   title: "", width: 36, align: "center",
                   render: (_, r) => (
@@ -570,28 +802,39 @@ export default function XepLopHocVien() {
         <div className={`${CARD} flex h-12 shrink-0 items-center gap-4 whitespace-nowrap rounded-xl px-4 text-[13.5px]`} style={{ ...cardStyle, color: C.text }}>
           <FaCircleInfo className="text-[17px]" style={{ color: C.primary }} />
           <span>Đủ điều kiện: <b className="text-[15px]" style={{ color: C.title }}>{tk.tong ?? 0}</b></span>
-          <span>Đang chọn: <b className="text-[15px]" style={{ color: C.primary }}>{checked.length}</b></span>
+          <span>Đang chọn: <b className="text-[15px]" style={{ color: C.primary }}>{dsChon.length}</b>{oto && Object.values(nhomChon).some((n) => n.ids.length) ? ` (${Object.values(nhomChon).filter((n) => n.ids.length).length} GV)` : ""}</span>
           <span>Chưa xếp lớp: <b className="text-[15px]" style={{ color: C.title }}>{tk.chua_xep ?? 0}</b></span>
         </div>
-        <Nut icon={<FaQrcode />} title="Quét QR" sub="thêm học viên" disabled={!lop} onClick={() => { setMaQuet(null); setQrOpen(true); }}
-          style={{ background: C.soft, borderColor: "#b9d5fb", color: C.sidebar }} />
+        {!oto && (
+          <Nut icon={<FaQrcode />} title="Quét QR" sub="thêm học viên" disabled={!lop} onClick={() => { setMaQuet(null); setQrOpen(true); }}
+            style={{ background: C.soft, borderColor: "#b9d5fb", color: C.sidebar }} />
+        )}
         <Nut icon={<FaRightLeft />} title="Vào khóa" sub="(Chuyển phụ trách)" disabled={!lop?.si_so} onClick={vaoKhoa}
           style={{ background: `linear-gradient(180deg, #a874ff, ${C.purple})`, borderColor: C.purple, color: "#fff" }} />
         <Nut icon={<FaPrint />} title="In danh sách" disabled={!lop} onClick={() => inHtml(danhSachLopHtml(lop, trongLop))}
           style={{ background: "#fff", borderColor: C.border, color: C.sidebar }} />
-        <Nut icon={<FaRotateLeft />} title="Bỏ chọn tất cả" disabled={!checked.length} onClick={() => setChecked([])}
+        <Nut icon={<FaRotateLeft />} title="Bỏ chọn tất cả" disabled={!dsChon.length} onClick={() => { setChecked([]); setNhomChon({}); }}
           style={{ background: "#fff", borderColor: C.border, color: C.sidebar }} />
       </div>
-        <Nut icon={saving ? <Spin size="small" /> : <FaCheck />} title={`Xác nhận đưa vào lớp${checked.length ? ` (${checked.length})` : ""}`}
-          disabled={!lop || !checked.length || saving} onClick={xacNhan} className="w-full"
+        <Nut icon={saving ? <Spin size="small" /> : <FaCheck />} title={`Xác nhận đưa vào lớp${dsChon.length ? ` (${dsChon.length})` : ""}`}
+          disabled={!lop || !dsChon.length || saving} onClick={xacNhan} className="w-full"
           style={{ background: "linear-gradient(180deg, #2fc46c, #148a3f)", borderColor: "#148a3f", color: "#fff" }} />
       </div>
 
-      <LopModal open={lopModal.open} lop={lopModal.lop} coSoGoiY={boLoc.co_so} hangGoiY={boLoc.hang}
+      <LopModal open={lopModal.open} lop={lopModal.lop} coSoGoiY={boLoc.co_so} hangGoiY={boLoc.hang} oto={oto}
         onClose={() => setLopModal({ open: false, lop: null })}
         onSaved={(l) => { setLopModal({ open: false, lop: null }); if (l?.id) setLopId(l.id); lamMoi(); }} />
       <QuanLyDauMoiModal open={dauMoiOpen} lop={lop} onClose={() => setDauMoiOpen(false)} onChanged={lamMoi} />
-      <LopHocVienModal open={lopHvOpen} lop={lop} dsLop={dsLop} onClose={() => setLopHvOpen(false)} onChanged={lamMoi} />
+      {oto
+        ? <LopOtoModal open={lopHvOpen} lop={lop} onClose={() => setLopHvOpen(false)} onChanged={lamMoi} />
+        : <LopHocVienModal open={lopHvOpen} lop={lop} dsLop={dsLop} onClose={() => setLopHvOpen(false)} onChanged={lamMoi} />}
+      {oto && (
+        <>
+          <GiaoVienXeModal open={setupOpen} onClose={() => { setSetupOpen(false); qc.invalidateQueries({ queryKey: ["oto-gv"] }); }} />
+          <DoiXeModal open={doiXeOpen} gv={gvChon} hangLop={lop?.hang} xe={xeHienTai.xe} xeB1={xeHienTai.xe_b1}
+            onClose={() => setDoiXeOpen(false)} onOk={apDungXe} />
+        </>
+      )}
       <QuetQrModal open={qrOpen} lop={lop} maBanDau={maQuet} onClose={() => { setQrOpen(false); setMaQuet(null); }} onAdded={lamMoi} />
     </div>
   );

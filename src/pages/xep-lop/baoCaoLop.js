@@ -43,7 +43,7 @@ export function baoCaoLopHtml(ct, chon) {
   if (keys.includes("phan_cong")) {
     const khoi = nhom.map((n) => {
       const ds = hv.filter((h) => h.nhom_id === n.id);
-      return `<tr class="nhom"><td colspan="5">Nhóm ${n.stt} — Giáo viên: <b>${esc(n.giao_vien || "(chưa phân công)")}</b> — Xe: <b>${esc(n.xe || "—")}</b> — ${ds.length} học viên</td></tr>
+      return `<tr class="nhom"><td colspan="5">Nhóm ${n.stt} — Giáo viên: <b>${esc(n.giao_vien || "(chưa phân công)")}</b> — Xe: <b>${esc(n.xe || "—")}</b>${n.xe_b1 ? ` — Xe B1: <b>${esc(n.xe_b1)}</b>` : ""} — ${ds.length} học viên</td></tr>
         ${ds.map((h, i) => `<tr><td class="c">${i + 1}</td><td>${esc(h.ma_ho_so)}</td><td>${esc(h.ho_ten)}</td><td class="c">${esc(fmtDate(h.ngay_sinh))}</td><td>${esc(h.cccd)}</td></tr>`).join("")}`;
     }).join("");
     trang.push(`${dauTrang(lop, "DANH SÁCH PHÂN CÔNG GIÁO VIÊN – XE THEO NHÓM")}
@@ -56,14 +56,15 @@ export function baoCaoLopHtml(ct, chon) {
       ${gv.map((g, i) => {
         const ns = nhom.filter((n) => n.giao_vien && n.giao_vien.trim().toLowerCase() === g.trim().toLowerCase());
         return `<tr><td class="c">${i + 1}</td><td>${esc(g)}</td><td class="c">${ns.map((n) => n.stt).join(", ")}</td>
-          <td>${esc(ns.map((n) => n.xe).filter(Boolean).join(", "))}</td><td class="c">${ns.reduce((s, n) => s + n.so_hv, 0)}</td></tr>`;
+          <td>${esc(ns.flatMap((n) => [n.xe, n.xe_b1]).filter(Boolean).join(", "))}</td><td class="c">${ns.reduce((s, n) => s + n.so_hv, 0)}</td></tr>`;
       }).join("")}</tbody></table>${kyTen()}`);
   }
   if (keys.includes("xe")) {
-    const xe = [...new Map(nhom.filter((n) => n.xe).map((n) => [n.xe.toUpperCase().replace(/[^A-Z0-9]/g, ""), n])).values()];
+    const xe = [...new Map(nhom.flatMap((n) => [n.xe && { ...n, hang_xe: lop.hang }, n.xe_b1 && { ...n, xe: n.xe_b1, hang_xe: "B1" }]).filter(Boolean)
+      .map((n) => [n.xe.toUpperCase().replace(/[^A-Z0-9]/g, ""), n])).values()];
     trang.push(`${dauTrang(lop, "DANH SÁCH XE TẬP LÁI")}
       <table><thead><tr><th>STT</th><th>Biển số xe</th><th>Hạng</th><th>Giáo viên</th><th>Nhóm</th></tr></thead><tbody>
-      ${xe.length ? xe.map((n, i) => `<tr><td class="c">${i + 1}</td><td>${esc(n.xe)}</td><td class="c">${esc(lop.hang)}</td><td>${esc(n.giao_vien)}</td><td class="c">${n.stt}</td></tr>`).join("")
+      ${xe.length ? xe.map((n, i) => `<tr><td class="c">${i + 1}</td><td>${esc(n.xe)}</td><td class="c">${esc(n.hang_xe)}</td><td>${esc(n.giao_vien)}</td><td class="c">${n.stt}</td></tr>`).join("")
         : `<tr><td colspan="5" class="c">Lớp mô tô — không phân công xe tập lái riêng</td></tr>`}
       </tbody></table>${kyTen()}`);
   }
@@ -76,7 +77,7 @@ export function baoCaoLopHtml(ct, chon) {
         <tr><td>Ngày khai giảng</td><td>${esc(fmtDate(lop.ngay_khai_giang) || "—")}</td><td>Dự kiến kết thúc</td><td>${esc(fmtDate(lop.ngay_ket_thuc) || "—")}${soThang ? ` (${soThang} tháng)` : ""}</td></tr>
         <tr><td>Người phụ trách</td><td>${esc(lop.nguoi_phu_trach || "—")}</td><td>Phòng học</td><td>${esc(lop.phong_hoc || "—")}</td></tr>
         <tr><td>Sĩ số lớp</td><td>${hv.length}/${lop.suc_chua}</td><td>Đã ghép nhóm</td><td>${daGhep}</td></tr>
-        <tr><td>Số nhóm GV – xe</td><td>${nhom.length}</td><td>Số giáo viên / xe</td><td>${new Set(nhom.map((n) => n.giao_vien).filter(Boolean)).size} / ${new Set(nhom.map((n) => n.xe).filter(Boolean)).size}</td></tr>
+        <tr><td>Số nhóm GV – xe</td><td>${nhom.length}</td><td>Số giáo viên / xe</td><td>${new Set(nhom.map((n) => n.giao_vien).filter(Boolean)).size} / ${new Set(nhom.flatMap((n) => [n.xe, n.xe_b1]).filter(Boolean)).size}</td></tr>
         <tr><td>Ghi chú</td><td colspan="3">${esc(lop.ghi_chu_tien_do || "")}</td></tr>
       </tbody></table>
       ${lop.xac_thuc_at ? `<p>Dữ liệu đã được xác thực lúc ${esc(dayjs(lop.xac_thuc_at).format("HH:mm DD/MM/YYYY"))}${lop.nguoi_xac_thuc ? ` bởi ${esc(lop.nguoi_xac_thuc)}` : ""}.</p>` : ""}

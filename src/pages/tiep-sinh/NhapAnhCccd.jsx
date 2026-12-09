@@ -115,7 +115,8 @@ function Dong({ label, children }) {
  * (không chờ kế toán thu phí).
  */
 export default function NhapAnhCccd({ vaoKhoa = false }) {
-  const trangVe = vaoKhoa ? "/xep-lop-hoc-vien" : "/tiep-nhan-ho-so";
+  // vào từ màn Vào khóa ô tô (?ve=oto) -> quay về đúng màn đó
+  const trangVe = vaoKhoa ? (new URLSearchParams(window.location.search).get("ve") === "oto" ? "/xep-lop-o-to" : "/xep-lop-hoc-vien") : "/tiep-nhan-ho-so";
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useNow();

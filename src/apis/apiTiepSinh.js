@@ -83,6 +83,16 @@ export const xlTaoLop = (body) => unwrap(api.post("/xep-lop/lop", body));
 export const xlSuaLop = (id, body) => unwrap(api.put(`/xep-lop/lop/${id}`, body));
 export const xlXoaLop = (id) => unwrap(api.delete(`/xep-lop/lop/${id}`));
 export const xlThemVaoLop = (id, ids) => unwrap(api.post(`/xep-lop/lop/${id}/them`, { ids }));
+// Vào khóa ô tô: setup GV – xe, xếp lớp theo nhóm GV
+export const getOtoXe = (hang) => unwrap(api.get("/xep-lop/oto/xe", { params: { hang } }));
+export const getOtoGiaoVien = (params) => unwrap(api.get("/xep-lop/oto/giao-vien", { params }));
+export const otoLuuGiaoVien = (body) => unwrap(api.put("/xep-lop/oto/giao-vien", body));
+export const otoXoaGiaoVien = (id) => unwrap(api.delete(`/xep-lop/oto/giao-vien/${id}`));
+/** nhom = [{ giao_vien, xe, xe_b1, ids }] */
+export const otoThemVaoLop = (id, nhom) => unwrap(api.post(`/xep-lop/oto/lop/${id}/them`, { nhom }));
+export const getOtoKiemTra = (id) => unwrap(api.get(`/xep-lop/oto/lop/${id}/kiem-tra`));
+export const otoPhanCong = (id, body) => unwrap(api.post(`/xep-lop/oto/lop/${id}/phan-cong`, body));
+export const otoSuaXeNhom = (id, nhomId, body) => unwrap(api.put(`/xep-lop/oto/lop/${id}/nhom/${nhomId}`, body));
 export const getXlTraCuu = (ma) => unwrap(api.get("/xep-lop/tra-cuu", { params: { ma } }));
 export const getXlDauMoi = () => unwrap(api.get("/xep-lop/dau-moi"));
 export const xlLuuDauMoi = (body) => unwrap(api.put("/xep-lop/dau-moi", body));
@@ -129,4 +139,7 @@ export const tdSuaNhom = (id, nhomId, body) => unwrap(api.put(`/tien-do/lop/${id
 export const tdXoaNhom = (id, nhomId) => unwrap(api.delete(`/tien-do/lop/${id}/nhom/${nhomId}`));
 export const tdGanNhom = (id, ids, nhomId) => unwrap(api.post(`/tien-do/lop/${id}/gan-nhom`, { ids, nhom_id: nhomId || null }));
 export const tdTuDongGhep = (id) => unwrap(api.post(`/tien-do/lop/${id}/tu-dong-ghep`));
+export const getTdUngVien = (id, search) => unwrap(api.get(`/tien-do/lop/${id}/ung-vien`, { params: { search } }));
+/** body: { kieu: "thay", cu, moi } | { kieu: "them", ids } | { kieu: "bo", ids } */
+export const tdDieuChinhHv = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/hoc-vien`, body));
 export const tdXacThuc = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/xac-thuc`, { huy }));
