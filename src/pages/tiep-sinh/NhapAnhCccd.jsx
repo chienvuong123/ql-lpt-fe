@@ -7,12 +7,12 @@ import { AutoComplete, Checkbox, Empty, Image, Input, Modal, Progress, Select, S
 import {
   FaIdCard, FaRegCalendarDays, FaCloudArrowUp, FaImages, FaCircleCheck, FaTriangleExclamation, FaFloppyDisk,
   FaGear, FaMagnifyingGlass, FaFileExcel, FaPen, FaArrowLeft, FaArrowsRotate, FaCheck, FaTrashCan, FaCircleXmark,
-  FaCircleInfo, FaRotate, FaArrowRight,
+  FaCircleInfo, FaRotate, FaArrowRight, FaUser, FaLink, FaLinkSlash, FaPlus,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { ocrAnhCccd, taoHoSo, getDauMoiTiepSinh, getXlDauMoi, xlGuiKeToan, errMsg } from "../../apis/apiTiepSinh";
-import { WEEKDAYS, useNow, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TRUNG_TAM, hangTuLoaiHinh, DAU_MOI_MAC_DINH, boDau } from "./tiepSinhShared";
+import { ocrAnhCccd, taoHoSo, capNhatAnhHoSo, getDauMoiTiepSinh, getXlDauMoi, xlGuiKeToan, errMsg } from "../../apis/apiTiepSinh";
+import { WEEKDAYS, useNow, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TRUNG_TAM, hangTuLoaiHinh, DAU_MOI_MAC_DINH, boDau, fileToPortraitDataUrl } from "./tiepSinhShared";
 
 const C = {
   sidebar: "#0646A8", primary: "#0878F9", light: "#2495FF", bg: "#EAF3FF", bg2: "#F5F9FF", soft: "#DCEBFF", border: "#D7E5F8",
@@ -34,6 +34,7 @@ const TRANG_THAI = {
   dang_luu: { label: "Đang lưu", bg: C.soft, color: C.sidebar, icon: <Spin size="small" /> },
   da_luu: { label: "Đã lưu", bg: "#E4E9FF", color: C.purple, icon: <FaFloppyDisk /> },
   luu_loi: { label: "Lưu lỗi", bg: "#FDE2E2", color: C.danger, icon: <FaCircleXmark /> },
+  chan_dung: { label: "Chân dung chưa ghép", bg: "#FFF1D6", color: "#B45309", icon: <FaUser /> },
 };
 
 const fmtNgay = (iso) => (iso ? dayjs(iso).format("DD/MM/YYYY") : "");
@@ -57,12 +58,48 @@ function thieuTruong(d) {
 }
 
 /** Trạng thái sau khi đọc / sửa: thiếu trường, độ tin cậy thấp, đánh dấu tay hoặc trùng CCCD trong lô */
-function tinhTrangThai(it, ds) {
-  if (["cho", "dang", "loi", "dang_luu", "da_luu"].includes(it.trang_thai)) return it.trang_thai;
-  if (it.d.cccd && ds.some((x) => x.id !== it.id && x.id < it.id && x.d.cccd === it.d.cccd && x.trang_thai !== "loi")) return "trung";
-  if (it.danh_dau || thieuTruong(it.d).length || (it.nguon === "ocr" && it.tin_cay < 55)) return "can_kiem_tra";
+function tinhTrangThai(it, ds, kem) {
+  if (["cho", "dang"].includes(it.trang_thai)) return it.trang_thai;
+  if (it.la_cd) return "chan_dung";
+  if (["loi", "dang_luu", "da_luu"].includes(it.trang_thai)) return it.trang_thai;
+  if (it.d.cccd && ds.some((x) => x.id !== it.id && x.id < it.id && !x.la_cd && x.d.cccd === it.d.cccd && x.trang_thai !== "loi")) return "trung";
+  if (it.danh_dau || thieuTruong(it.d).length || (it.nguon === "ocr" && it.tin_cay < 55) || (kem && !it.cd_id)) return "can_kiem_tra";
   return "hop_le";
 }
+
+/**
+ * Chế độ "CCCD + chân dung": ảnh không đọc ra số CCCD = ảnh chân dung, tự ghép với ảnh CCCD đứng ngay trước
+ * (hoặc ngay sau) theo thứ tự tải lên. gan_cho: undefined = tự ghép · 0 = không ghép · id = ghép tay với ảnh CCCD đó.
+ * Gắn: la_cd (là ảnh chân dung), cd_id (ảnh CCCD -> id ảnh chân dung), cua_id (ảnh chân dung -> id ảnh CCCD) + trạng thái.
+ */
+function chuanHoa(list, kem) {
+  const ds = list.map((x) => ({ ...x, la_cd: !!kem && (x.loai_tay ? x.loai_tay === "cd" : !!x.tu_dong_cd) }));
+  const cdCua = new Map(); // id ảnh CCCD -> id ảnh chân dung
+  const cuaCd = new Map(); // id ảnh chân dung -> id ảnh CCCD
+  if (kem) {
+    const byId = new Map(ds.map((x) => [x.id, x]));
+    const laCccd = (x) => x && !x.la_cd && !["cho", "dang"].includes(x.trang_thai);
+    const noi = (p, c) => { cdCua.set(c.id, p.id); cuaCd.set(p.id, c.id); };
+    // ghép tay trước
+    for (const p of ds) {
+      if (!p.la_cd || !p.gan_cho) continue;
+      const c = byId.get(p.gan_cho);
+      if (laCccd(c) && !cdCua.has(c.id)) noi(p, c);
+    }
+    // tự ghép: ảnh đứng ngay trước, không được thì ngay sau
+    ds.forEach((p, i) => {
+      const ghepTay = p.gan_cho === 0 || (p.gan_cho != null && byId.has(p.gan_cho)); // ghép tay còn hiệu lực
+      if (!p.la_cd || ghepTay) return;
+      if (p.trang_thai === "cho" || p.trang_thai === "dang") return;
+      const c = [ds[i - 1], ds[i + 1]].find((x) => laCccd(x) && !cdCua.has(x.id) && x.trang_thai !== "da_luu");
+      if (c) noi(p, c);
+    });
+  }
+  const moi = ds.map((x) => ({ ...x, cd_id: cdCua.get(x.id) || null, cua_id: cuaCd.get(x.id) || null }));
+  return moi.map((x) => ({ ...x, trang_thai: tinhTrangThai(x, moi, kem) }));
+}
+
+const CHE_DO_KEY = "nhap-cccd-che-do";
 
 function StatCard({ icon, label, value, sub, color, bg }) {
   return (
@@ -132,6 +169,17 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   const [dangLuu, setDangLuu] = useState(false);
   const [buoc, setBuoc] = useState(1); // 1 Tải ảnh · 2 Kiểm tra & sửa · 3 Xác nhận & lưu · 4 Hoàn tất
   const [chung, setChung] = useState({ loai_hinh: loaiHinhOpts[0].value, kham_suc_khoe: KHAM_SK_TRUNG_TAM, dau_moi: vaoKhoa ? new URLSearchParams(window.location.search).get("dau_moi") || "" : "", bo_trung: true });
+  // Cách đọc ảnh: "cccd" = chỉ đọc CCCD · "kem_cd" = CCCD + ảnh chân dung (tải theo cặp, tự ghép)
+  const [cheDo, setCheDoState] = useState(() => (localStorage.getItem(CHE_DO_KEY) === "kem_cd" ? "kem_cd" : "cccd"));
+  const kem = cheDo === "kem_cd";
+  const kemRef = useRef(kem);
+  const setCheDo = (v) => {
+    setCheDoState(v);
+    kemRef.current = v === "kem_cd";
+    localStorage.setItem(CHE_DO_KEY, v);
+  };
+  const toiDa = kem ? TOI_DA * 2 : TOI_DA;
+  const anhCdRef = useRef(null); // chọn ảnh chân dung từ máy cho HV đang xem
   const dsRef = useRef(ds);
   useEffect(() => {
     dsRef.current = ds;
@@ -159,10 +207,20 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   // Giải phóng URL ảnh khi rời trang
   useEffect(() => () => dsRef.current.forEach((x) => URL.revokeObjectURL(x.url)), []);
 
-  const capNhat = (id, thay) => setDs((cu) => {
-    const moi = cu.map((x) => (x.id === id ? { ...x, ...(typeof thay === "function" ? thay(x) : thay) } : x));
-    return moi.map((x) => ({ ...x, trang_thai: tinhTrangThai(x, moi) }));
-  });
+  const capNhat = (id, thay) => setDs((cu) =>
+    chuanHoa(cu.map((x) => (x.id === id ? { ...x, ...(typeof thay === "function" ? thay(x) : thay) } : x)), kemRef.current));
+
+  /** Ghép ảnh chân dung pId với ảnh CCCD cId (cId = 0: bỏ ghép). Ảnh chân dung cũ của cId thành "chưa ghép". */
+  const ghep = (pId, cId) => setDs((cu) =>
+    chuanHoa(cu.map((x) => (x.id === pId ? { ...x, gan_cho: cId } : cId && x.la_cd && x.cua_id === cId ? { ...x, gan_cho: 0 } : x)), kemRef.current));
+
+  /** Chọn ảnh chân dung từ máy cho ảnh CCCD cId (không cần đọc OCR) */
+  const themAnhCd = (file, cId) => {
+    if (!file || !/^image\//.test(file.type)) return message.warning("Chỉ nhận file ảnh");
+    const p = { id: idRef.current++, file, url: URL.createObjectURL(file), trang_thai: "chan_dung", d: {}, nguon: null, tin_cay: 0, danh_dau: false, loai_tay: "cd", gan_cho: cId };
+    fileRef.current.set(p.id, file);
+    setDs((cu) => chuanHoa([...cu.map((x) => (x.la_cd && x.cua_id === cId ? { ...x, gan_cho: 0 } : x)), p], kemRef.current));
+  };
 
   // ─── Nhận diện (OCR) lần lượt, tối đa SONG_SONG ảnh cùng lúc ───
   const hangDoi = useRef([]);
@@ -177,9 +235,10 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       ocrAnhCccd([file])
         .then((r) => {
           const d = r?.data?.data || {};
-          capNhat(id, { trang_thai: "hop_le", d: { ...d }, nguon: r?.data?.nguon, tin_cay: r?.data?.do_tin_cay ?? 0, loi: null });
+          // không đọc ra số CCCD -> coi là ảnh chân dung (chỉ dùng ở chế độ CCCD + chân dung)
+          capNhat(id, { trang_thai: "hop_le", d: { ...d }, nguon: r?.data?.nguon, tin_cay: r?.data?.do_tin_cay ?? 0, loi: null, tu_dong_cd: !/^\d{12}$/.test(d.cccd || "") });
         })
-        .catch((e) => capNhat(id, { trang_thai: "loi", loi: errMsg(e, "Không đọc được ảnh") }))
+        .catch((e) => capNhat(id, { trang_thai: "loi", loi: errMsg(e, "Không đọc được ảnh"), tu_dong_cd: true }))
         .finally(() => {
           dangChay.current -= 1;
           chayTiep();
@@ -195,8 +254,10 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   const themAnh = (files) => {
     const anh = [...files].filter((f) => /^image\//.test(f.type));
     if (anh.length < files.length) message.warning("Chỉ nhận file ảnh (JPG, PNG...) — đã bỏ qua file khác");
-    const conCho = TOI_DA - ds.filter((x) => x.trang_thai !== "da_luu").length;
-    if (anh.length > conCho) message.warning(`Tối đa ${TOI_DA} ảnh/lần — chỉ lấy ${Math.max(0, conCho)} ảnh đầu`);
+    // CCCD + chân dung: xếp theo tên file để 2 ảnh của cùng 1 HV đứng cạnh nhau
+    if (kem) anh.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const conCho = toiDa - ds.filter((x) => x.trang_thai !== "da_luu").length;
+    if (anh.length > conCho) message.warning(`Tối đa ${toiDa} ảnh/lần — chỉ lấy ${Math.max(0, conCho)} ảnh đầu`);
     const moi = anh.slice(0, Math.max(0, conCho)).map((file) => ({
       id: idRef.current++, file, url: URL.createObjectURL(file), trang_thai: "cho", d: {}, nguon: null, tin_cay: 0, danh_dau: false,
     }));
@@ -214,8 +275,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
     ids.forEach((id) => fileRef.current.delete(id));
     setDs((cu) => {
       cu.filter((x) => ids.includes(x.id)).forEach((x) => URL.revokeObjectURL(x.url));
-      const moi = cu.filter((x) => !ids.includes(x.id));
-      return moi.map((x) => ({ ...x, trang_thai: tinhTrangThai(x, moi) }));
+      return chuanHoa(cu.filter((x) => !ids.includes(x.id)), kemRef.current);
     });
     setChecked((c) => c.filter((id) => !ids.includes(id)));
   };
@@ -263,6 +323,13 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
           {canKt > 0 && <div className="mt-1 text-orange-600">{canKt} hồ sơ đang “Cần kiểm tra” — vẫn lưu, NV bổ sung sau ở màn Tiếp nhận hồ sơ.</div>}
           {thieuTen.length > 0 && <div className="mt-1 text-red-500">{thieuTen.length} ảnh chưa có họ tên — bỏ qua.</div>}
           {chung.bo_trung && ds.some((x) => x.trang_thai === "trung") && <div className="mt-1 text-slate-600">Bỏ qua ảnh trùng CCCD trong lô.</div>}
+          {kem && (
+            <div className="mt-1 text-slate-600">
+              {luuDs.filter((x) => x.cd_id).length} hồ sơ kèm ảnh chân dung
+              {luuDs.some((x) => !x.cd_id) && <span className="text-orange-600"> · {luuDs.filter((x) => !x.cd_id).length} hồ sơ chưa có ảnh (chụp bổ sung sau)</span>}
+              {ds.some((x) => x.la_cd && !x.cua_id) && <span className="text-orange-600"> · {ds.filter((x) => x.la_cd && !x.cua_id).length} ảnh chân dung chưa ghép sẽ bỏ qua</span>}
+            </div>
+          )}
           <div className="mt-1 text-slate-500">CCCD đã có hồ sơ đang mở → cập nhật vào hồ sơ cũ, không tạo mới.</div>
         </div>
       ),
@@ -271,6 +338,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
         setDangLuu(true);
         let ok = 0;
         let loi = 0;
+        let soAnh = 0;
         const daLuuIds = [];
         for (const it of luuDs) {
           capNhat(it.id, { trang_thai: "dang_luu" });
@@ -286,7 +354,18 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               ...(vaoKhoa ? { vao_khoa: true } : {}),
             });
             if (r?.data?.id) daLuuIds.push(r.data.id);
-            capNhat(it.id, { trang_thai: "da_luu", ho_so_id: r?.data?.id, ma_ho_so: r?.data?.ma_ho_so, da_ton_tai: !!r?.data?.da_ton_tai, loi: null });
+            // kèm ảnh chân dung đã ghép -> lưu làm ảnh hồ sơ (tên file = mã hồ sơ)
+            let loiAnh = null;
+            const cd = it.cd_id && dsRef.current.find((x) => x.id === it.cd_id);
+            if (cd && r?.data?.id) {
+              try {
+                await capNhatAnhHoSo(r.data.id, await fileToPortraitDataUrl(cd.file));
+                soAnh += 1;
+              } catch (e) {
+                loiAnh = `Đã lưu hồ sơ nhưng chưa lưu được ảnh chân dung: ${errMsg(e, "lỗi")}`;
+              }
+            }
+            capNhat(it.id, { trang_thai: "da_luu", ho_so_id: r?.data?.id, ma_ho_so: r?.data?.ma_ho_so, da_ton_tai: !!r?.data?.da_ton_tai, loi: loiAnh });
             ok += 1;
           } catch (e) {
             capNhat(it.id, { trang_thai: "luu_loi", loi: errMsg(e, "Lưu thất bại") });
@@ -314,8 +393,9 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
           qc.invalidateQueries({ queryKey: ["xl-dau-moi"] });
         }
         const guiKt = dotKt?.dot ? ` — đã gửi kế toán ${dotKt.dot.so_hv} hồ sơ (đợt ${dotKt.dot.ma_dot})` : "";
-        if (loi) message.warning(`Đã lưu ${ok} hồ sơ, ${loi} hồ sơ lỗi${guiKt}`);
-        else message.success(`Đã lưu ${ok} hồ sơ${guiKt}`, 6);
+        const kemAnh = soAnh ? ` (${soAnh} hồ sơ kèm ảnh chân dung)` : "";
+        if (loi) message.warning(`Đã lưu ${ok} hồ sơ${kemAnh}, ${loi} hồ sơ lỗi${guiKt}`);
+        else message.success(`Đã lưu ${ok} hồ sơ${kemAnh}${guiKt}`, 6);
       },
     });
   };
@@ -326,6 +406,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       STT: i + 1, "Tên ảnh": x.file.name, "Họ và tên": x.d.ho_ten || "", "Ngày sinh": fmtNgay(x.d.ngay_sinh), "Giới tính": x.d.gioi_tinh || "",
       "Số CCCD": x.d.cccd || "", "Ngày cấp": fmtNgay(x.d.ngay_cap_cccd), "Địa chỉ": x.d.dia_chi || "", "Trạng thái": TRANG_THAI[x.trang_thai].label,
       "Mã hồ sơ": x.ma_ho_so || "",
+      ...(kem ? { "Ảnh chân dung": x.la_cd ? "(là ảnh chân dung)" : ds.find((p) => p.id === x.cd_id)?.file.name || "" } : {}),
     }));
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
@@ -338,20 +419,25 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
     const c = (k) => ds.filter((x) => k.includes(x.trang_thai)).length;
     return {
       tong: ds.length,
-      xong: c(["hop_le", "can_kiem_tra", "trung", "loi", "dang_luu", "da_luu", "luu_loi"]),
+      hv: ds.filter((x) => !x.la_cd).length, // số ảnh CCCD (học viên)
+      cd: c(["chan_dung"]),
+      cd_le: ds.filter((x) => x.la_cd && !x.cua_id).length,
+      xong: c(["hop_le", "can_kiem_tra", "trung", "loi", "dang_luu", "da_luu", "luu_loi", "chan_dung"]),
       hop_le: c(["hop_le", "da_luu"]),
       can_kt: c(["can_kiem_tra", "trung", "loi", "luu_loi"]),
       da_luu: c(["da_luu"]),
       dang_doc: c(["cho", "dang"]),
     };
   }, [ds]);
-  const pct = (n) => (dem.tong ? `${Math.round((n / dem.tong) * 100)}%` : "0%");
+  const pct = (n) => (dem.hv ? `${Math.round((n / dem.hv) * 100)}%` : "0%");
   // Bước được phép mở: có ảnh -> 2, đọc xong -> 3, đã lưu -> 4
   const maxBuoc = !ds.length ? 1 : dem.dang_doc ? 2 : dem.da_luu ? 4 : 3;
   const BUOC = ["Tải ảnh CCCD", "Kiểm tra & chỉnh sửa", "Xác nhận & lưu", "Hoàn tất"];
 
   const q = boDau(search);
-  const rows = ds.filter((x) => !q || [x.d.ho_ten, x.d.cccd, x.file.name].some((v) => boDau(v).includes(q)));
+  // ảnh chân dung đã ghép không hiện thành dòng riêng (hiện ở cột "Chân dung" của ảnh CCCD)
+  const rows = ds.filter((x) => !x.cua_id && (!q || [x.d.ho_ten, x.d.cccd, x.file.name].some((v) => boDau(v).includes(q))));
+  const theoId = new Map(ds.map((x) => [x.id, x]));
   const it = ds.find((x) => x.id === chonId) || null;
   const khoaSua = it && ["dang", "dang_luu", "da_luu"].includes(it.trang_thai);
   const suaTruong = (k, v) => capNhat(it.id, (x) => ({ d: { ...x.d, [k]: v } }));
@@ -362,6 +448,16 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       title: "Ảnh CCCD", width: 86, align: "center",
       render: (_, r) => <img src={r.url} alt={r.file.name} className="mx-auto h-9 w-[64px] rounded object-cover" style={{ border: `1px solid ${C.border}` }} />,
     },
+    ...(kem ? [{
+      title: "Chân dung", width: 80, align: "center",
+      render: (_, r) => {
+        if (r.la_cd) return <span className="text-[12px]" style={{ color: C.sub }}>—</span>;
+        const p = theoId.get(r.cd_id);
+        return p
+          ? <img src={p.url} alt="Chân dung" className="mx-auto h-11 w-[33px] rounded object-cover" style={{ border: `1px solid ${C.border}` }} />
+          : <Tooltip title="Chưa có ảnh chân dung — bấm Sửa để ghép"><span className="text-[12px] font-semibold" style={{ color: "#E8730C" }}>Chưa có</span></Tooltip>;
+      },
+    }] : []),
     { title: "Họ và tên", width: 170, ellipsis: true, render: (_, r) => <b style={{ color: C.title }}>{r.d.ho_ten || <span className="font-normal" style={{ color: C.sub }}>—</span>}</b> },
     { title: "Ngày sinh", width: 100, align: "center", render: (_, r) => fmtNgay(r.d.ngay_sinh) || "—" },
     { title: "Số CCCD", width: 125, render: (_, r) => <span className="tabular-nums">{anCccd(r.d.cccd) || "—"}</span> },
@@ -378,7 +474,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
     {
       title: "Trạng thái", width: 140, align: "center",
       render: (_, r) => (
-        <Tooltip title={r.loi || (r.trang_thai === "can_kiem_tra" ? (r.danh_dau ? "Đã đánh dấu cần kiểm tra" : thieuTruong(r.d).length ? `Thiếu: ${thieuTruong(r.d).join(", ")}` : `Độ tin cậy thấp (${r.tin_cay}%)`) : r.da_ton_tai ? "CCCD đã có hồ sơ — đã cập nhật vào hồ sơ cũ" : r.ma_ho_so)}>
+        <Tooltip title={r.trang_thai === "chan_dung" ? "Ảnh không có số CCCD — coi là ảnh chân dung. Bấm Sửa để ghép với học viên" : r.loi || (r.trang_thai === "can_kiem_tra" ? (r.danh_dau ? "Đã đánh dấu cần kiểm tra" : thieuTruong(r.d).length ? `Thiếu: ${thieuTruong(r.d).join(", ")}` : kem && !r.cd_id ? "Chưa có ảnh chân dung" : `Độ tin cậy thấp (${r.tin_cay}%)`) : r.da_ton_tai ? "CCCD đã có hồ sơ — đã cập nhật vào hồ sơ cũ" : r.ma_ho_so)}>
           <span><TTTag value={r.trang_thai} /></span>
         </Tooltip>
       ),
@@ -393,7 +489,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
           </button>
           {r.trang_thai !== "da_luu" && (
             <Tooltip title="Bỏ ảnh này">
-              <button type="button" aria-label="Bỏ ảnh" onClick={(e) => { e.stopPropagation(); xoa([r.id]); }} className="text-[13px] hover:opacity-70" style={{ color: C.danger }}>
+              <button type="button" aria-label="Bỏ ảnh" onClick={(e) => { e.stopPropagation(); xoa([r.id, r.cd_id].filter(Boolean)); }} className="text-[13px] hover:opacity-70" style={{ color: C.danger }}>
                 <FaTrashCan />
               </button>
             </Tooltip>
@@ -436,7 +532,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   /** Cột trái: tải ảnh + thông tin áp dụng chung (bước 1 và 2) */
   const khungTrai = (
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-          <div className="overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
+          <div className="shrink-0 overflow-hidden rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
             <div className="flex items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}><FaCloudArrowUp /> Tải ảnh CCCD</div>
             <div className="p-3">
               <div role="button" tabIndex={0} onClick={() => inputRef.current?.click()} onKeyDown={(e) => e.key === "Enter" && inputRef.current?.click()}
@@ -446,7 +542,9 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
                 style={{ borderColor: keoTha ? C.primary : "#b9d5fb", background: keoTha ? C.soft : C.bg2 }}>
                 <FaImages className="text-[34px]" style={{ color: C.primary }} />
                 <div className="text-[14px] font-semibold" style={{ color: C.title }}>Kéo thả ảnh vào đây<br />hoặc chọn file</div>
-                <div className="text-[12px]" style={{ color: C.sub }}>JPG, PNG · tối đa {TOI_DA} ảnh/lần · mỗi ảnh 1 học viên</div>
+                <div className="text-[12px]" style={{ color: C.sub }}>
+                  JPG, PNG · tối đa {toiDa} ảnh/lần · {kem ? "mỗi HV 1 ảnh CCCD + 1 ảnh chân dung" : "mỗi ảnh 1 học viên"}
+                </div>
               </div>
               <input ref={inputRef} type="file" accept="image/*" multiple hidden onChange={(e) => { themAnh(e.target.files); e.target.value = ""; }} />
               <button type="button" onClick={() => inputRef.current?.click()}
@@ -466,7 +564,50 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
             </div>
           </div>
 
-          <div className="rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
+          <div className="shrink-0 rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
+            <div className="flex items-center gap-2.5 rounded-t-2xl px-4 py-2.5 text-[15px] font-bold" style={{ background: C.soft, color: C.title }}>
+              <FaGear style={{ color: C.primary }} /> Tùy chọn đọc ảnh
+            </div>
+            <div className="flex flex-col gap-2 p-3">
+              {[
+                { v: "cccd", label: "Chỉ đọc ảnh CCCD", the: [{ icon: <FaIdCard />, t: "CCCD", s: "1 ảnh / HV" }] },
+                { v: "kem_cd", label: "Đọc ảnh CCCD và đính kèm ảnh chân dung", the: [{ icon: <FaIdCard />, t: "CCCD", s: "1 ảnh" }, { icon: <FaUser />, t: "Ảnh chân dung", s: "1 ảnh" }] },
+              ].map((o) => {
+                const on = cheDo === o.v;
+                const khoa = ds.length > 0 && !on;
+                return (
+                  <Tooltip key={o.v} title={khoa ? "Đang có ảnh trong lô — bấm “Làm mới dữ liệu” để đổi cách đọc" : null}>
+                    <button type="button" disabled={khoa} onClick={() => setCheDo(o.v)}
+                      className={`w-full rounded-xl border-2 px-3 py-2 text-left transition ${khoa ? "cursor-not-allowed opacity-50" : "hover:bg-blue-50"}`}
+                      style={{ borderColor: on ? C.primary : C.border, background: on ? C.bg2 : "#fff" }}>
+                      <div className="flex items-center gap-2 text-[13.5px] font-bold" style={{ color: C.title }}>
+                        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2" style={{ borderColor: on ? C.primary : "#b9c6d8" }}>
+                          {on && <span className="h-2 w-2 rounded-full" style={{ background: C.primary }} />}
+                        </span>
+                        {o.label}
+                      </div>
+                      <div className="ml-6 mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        {o.the.map((t, i) => (
+                          <span key={t.t} className="flex items-center gap-1.5 whitespace-nowrap">
+                            {i > 0 && <FaPlus className="text-[10px]" style={{ color: C.sub }} />}
+                            <span className="flex h-6 w-7 items-center justify-center rounded-md text-[14px]" style={{ background: C.soft, color: C.primary }}>{t.icon}</span>
+                            <span className="text-[11.5px]" style={{ color: C.text }}><b>{t.t}</b> ({t.s})</span>
+                          </span>
+                        ))}
+                      </div>
+                    </button>
+                  </Tooltip>
+                );
+              })}
+              {kem && (
+                <div className="rounded-lg px-2.5 py-1.5 text-[12px]" style={{ background: "#FFF6EC", color: "#9A4A00" }}>
+                  Tải lên theo cặp: ảnh CCCD và ảnh chân dung của cùng 1 HV đứng cạnh nhau (xếp theo tên file). Ảnh không có số CCCD được coi là ảnh chân dung và tự ghép với ảnh CCCD bên cạnh; ghép sai thì bấm <b>Sửa</b> để đổi.
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="shrink-0 rounded-2xl border bg-white" style={{ borderColor: C.border, boxShadow: SHADOW }}>
             <div className="flex items-center gap-2.5 rounded-t-2xl px-4 py-2.5 text-[15px] font-bold" style={{ background: C.soft, color: C.title }}>
               <FaGear style={{ color: C.primary }} /> Thông tin áp dụng chung
             </div>
@@ -505,7 +646,30 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
       <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5 text-[16px] font-bold text-white" style={{ background: HEAD }}>
         <FaIdCard /> Chi tiết thông tin
       </div>
-          {it ? (
+          <input ref={anhCdRef} aria-label="Chọn ảnh chân dung" type="file" accept="image/*" hidden onChange={(e) => { if (it) themAnhCd(e.target.files?.[0], it.id); e.target.value = ""; }} />
+          {it?.la_cd ? (
+            // Ảnh chân dung: chọn học viên để ghép
+            <div className="min-h-0 flex-1 overflow-y-auto p-3">
+              <div className="relative overflow-hidden rounded-xl" style={{ border: `1px solid ${C.border}`, background: C.bg2 }}>
+                <Image src={it.url} alt={it.file.name} className="!h-[220px] !w-full object-contain" rootClassName="!block" />
+                <span className="absolute bottom-2 right-2"><TTTag value="chan_dung" /></span>
+              </div>
+              <div className="mt-1 truncate text-[12px]" style={{ color: C.sub }}>{it.file.name}</div>
+              <div className="mt-3 text-[13.5px] font-semibold" style={{ color: C.title }}>Ghép với học viên</div>
+              <Select className="mt-1 w-full" showSearch allowClear placeholder="Chọn ảnh CCCD của học viên" value={it.cua_id || undefined}
+                onChange={(v) => ghep(it.id, v || 0)}
+                filterOption={(s, o) => o.tim.includes(boDau(s))}
+                options={ds.filter((x) => !x.la_cd && !["cho", "dang", "da_luu"].includes(x.trang_thai)).map((x) => ({
+                  value: x.id,
+                  tim: boDau(`${x.d.ho_ten || ""} ${x.d.cccd || ""} ${x.file.name}`),
+                  label: `${x.d.ho_ten || x.file.name}${x.d.cccd ? ` · ${anCccd(x.d.cccd)}` : ""}${x.cd_id ? " (đã có ảnh — sẽ thay)" : ""}`,
+                }))} />
+              <button type="button" onClick={() => capNhat(it.id, { loai_tay: "cccd", gan_cho: undefined })}
+                className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold hover:underline" style={{ color: C.primary }}>
+                <FaIdCard /> Đây là ảnh CCCD, không phải chân dung
+              </button>
+            </div>
+          ) : it ? (
             <div className="min-h-0 flex-1 overflow-y-auto p-3">
               <div className="relative overflow-hidden rounded-xl" style={{ border: `1px solid ${C.border}`, background: C.bg2 }}>
                 <Image src={it.url} alt={it.file.name} className="!h-[180px] !w-full object-contain" rootClassName="!block" />
@@ -513,6 +677,38 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
               </div>
               <div className="mt-1 truncate text-[12px]" style={{ color: C.sub }}>{it.file.name}{it.nguon ? ` · ${it.nguon === "qr" ? "đọc QR" : `OCR ${it.tin_cay}%`}` : ""}</div>
               {it.loi && <div className="mt-2 rounded-lg bg-red-50 px-3 py-1.5 text-[13px] text-red-600">{it.loi}</div>}
+              {kem && (() => {
+                const p = theoId.get(it.cd_id);
+                const chuaGhep = ds.filter((x) => x.la_cd && !x.cua_id);
+                return (
+                  <div className="mt-2 flex gap-2.5 rounded-xl border p-2" style={{ borderColor: p ? "#BFE6CC" : "#FFD3A8", background: p ? "#F2FBF5" : "#FFF6EC" }}>
+                    {p
+                      ? <Image src={p.url} alt="Ảnh chân dung" width={66} height={88} className="rounded-md object-cover" />
+                      : <span className="flex h-[88px] w-[66px] shrink-0 items-center justify-center rounded-md text-[26px]" style={{ background: "#FFE7CC", color: "#E8730C" }}><FaUser /></span>}
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5 text-[12.5px]">
+                      <b style={{ color: p ? C.success : "#B45309" }}>{p ? "Ảnh chân dung đã ghép" : "Chưa có ảnh chân dung"}</b>
+                      {!khoaSua && (
+                        <>
+                          {chuaGhep.length > 0 && (
+                            <Select size="small" placeholder={`Lấy ảnh chưa ghép (${chuaGhep.length})`} value={null} onChange={(v) => ghep(v, it.id)}
+                              options={chuaGhep.map((x) => ({ value: x.id, label: x.file.name }))} />
+                          )}
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            <button type="button" onClick={() => anhCdRef.current?.click()} className="flex items-center gap-1 font-semibold hover:underline" style={{ color: C.primary }}>
+                              <FaImages /> {p ? "Đổi ảnh" : "Chọn ảnh từ máy"}
+                            </button>
+                            {p && (
+                              <button type="button" onClick={() => ghep(p.id, 0)} className="flex items-center gap-1 font-semibold hover:underline" style={{ color: C.danger }}>
+                                <FaLinkSlash /> Bỏ ghép
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
               {it.trang_thai === "da_luu" && (
                 <div className="mt-2 rounded-lg px-3 py-1.5 text-[13px]" style={{ background: "#EDE3FF", color: C.purple }}>
                   {it.da_ton_tai ? "CCCD đã có hồ sơ — đã cập nhật vào" : "Đã tạo"} hồ sơ <b>{it.ma_ho_so}</b>
@@ -551,9 +747,15 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
                   <FaRotate /> Nhận diện lại ảnh này
                 </button>
               )}
+              {kem && !khoaSua && (
+                <button type="button" onClick={() => capNhat(it.id, { loai_tay: "cd", gan_cho: undefined })}
+                  className="mt-2 flex items-center gap-1.5 text-[13px] font-semibold hover:underline" style={{ color: "#B45309" }}>
+                  <FaLink /> Đây là ảnh chân dung, không phải CCCD
+                </button>
+              )}
               <div className="mt-3 flex gap-2 rounded-xl border px-3 py-2 text-[12.5px]" style={{ borderColor: "#FFD3A8", background: "#FFF6EC", color: "#9A4A00" }}>
                 <FaCircleInfo className="mt-0.5 shrink-0" />
-                <span>Vui lòng kiểm tra lại thông tin trước khi xác nhận lưu. Ảnh chân dung chụp bổ sung ở màn Tiếp nhận hồ sơ.</span>
+                <span>Vui lòng kiểm tra lại thông tin trước khi xác nhận lưu.{kem ? " Ảnh chân dung đã ghép được lưu vào hồ sơ (tên file = mã hồ sơ)." : " Ảnh chân dung chụp bổ sung ở màn Tiếp nhận hồ sơ."}</span>
               </div>
             </div>
           ) : (
@@ -565,7 +767,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
   const loc = (dsDong) => dsDong.filter((x) => !q || [x.d.ho_ten, x.d.cccd, x.file.name].some((v) => boDau(v).includes(q)));
   const dsLuu = loc(choLuu);
   const dsKetQua = loc(ds.filter((x) => ["da_luu", "luu_loi"].includes(x.trang_thai)));
-  const boQua = ds.filter((x) => !choLuu.includes(x) && !["da_luu", "luu_loi"].includes(x.trang_thai));
+  const boQua = ds.filter((x) => !x.la_cd && !choLuu.includes(x) && !["da_luu", "luu_loi"].includes(x.trang_thai));
   const soCapNhat = ds.filter((x) => x.da_ton_tai).length;
   const soLuuLoi = ds.filter((x) => x.trang_thai === "luu_loi").length;
 
@@ -603,7 +805,7 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
 
       {/* Thẻ số liệu */}
       <div className="relative grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard icon={<FaImages />} label="Tổng ảnh tải lên" value={dem.tong} sub={dem.dang_doc ? `đang đọc ${dem.dang_doc} ảnh…` : "ảnh"} color={C.primary} bg="linear-gradient(100deg,#DDEBFF,#F2F8FF)" />
+        <StatCard icon={<FaImages />} label="Tổng ảnh tải lên" value={dem.tong} sub={dem.dang_doc ? `đang đọc ${dem.dang_doc} ảnh…` : kem && dem.tong ? `${dem.hv} CCCD · ${dem.cd} chân dung${dem.cd_le ? ` (${dem.cd_le} chưa ghép)` : ""}` : "ảnh"} color={C.primary} bg="linear-gradient(100deg,#DDEBFF,#F2F8FF)" />
         <StatCard icon={<FaCircleCheck />} label="Nhận diện thành công" value={dem.hop_le} sub={`(${pct(dem.hop_le)})`} color={C.success} bg="linear-gradient(100deg,#DDF6E7,#F2FBF5)" />
         <StatCard icon={<FaTriangleExclamation />} label="Cần kiểm tra" value={dem.can_kt} sub={`(${pct(dem.can_kt)})`} color="#F08C00" bg="linear-gradient(100deg,#FFEBD6,#FFF6EC)" />
         <StatCard icon={<FaFloppyDisk />} label="Đã lưu" value={dem.da_luu} sub="hồ sơ" color={C.purple} bg="linear-gradient(100deg,#EDE3FF,#F7F2FF)" />
