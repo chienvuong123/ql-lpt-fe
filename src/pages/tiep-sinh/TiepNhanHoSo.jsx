@@ -108,6 +108,7 @@ function PhaiThuBox({ hs, compact = false }) {
     t.phiKhac ? `Phí khác ${fmtTien(t.phiKhac)}` : null,
   ].filter(Boolean).join(" + ") + (t.giamTru ? ` − giảm trừ GPLX ${fmtTien(t.giamTru)}` : "") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "")
     + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
+    + (t.mienPhiGplx ? ` (đã có GPLX ô tô — không thu phí GPLX ${fmtTien(t.mienPhiGplx)})` : "")
     + (t.chuaCaiGiamTru ? " (có GPLX nhưng Kế toán chưa cài mức giảm trừ trong bảng giá)" : "");
   return (
     <div className={`flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`}>
@@ -503,7 +504,7 @@ function ChupAnhStep({ hs, onSaved }) {
   const capture = () => {
     const v = videoRef.current;
     if (!v?.videoWidth) return message.warning("Camera chưa sẵn sàng");
-    const url = toPortraitDataUrl(v, v.videoWidth, v.videoHeight);
+    const url = toPortraitDataUrl(v, v.videoWidth, v.videoHeight, { lat: !!camCfg.latAnhLuu });
     luuThuMuc(url);
     save(url);
   };

@@ -13,7 +13,7 @@ export const DO_PHAN_GIAI = [
   { value: "1280x960", label: "1280 × 960 (mặc định)" },
   { value: "1920x1080", label: "1920 × 1080 (Full HD)" },
 ];
-const CAM_MAC_DINH = { deviceId: "", doPhanGiai: "1280x960", latHinh: true, tuLuuThuMuc: true };
+const CAM_MAC_DINH = { deviceId: "", doPhanGiai: "1280x960", latHinh: true, latAnhLuu: false, tuLuuThuMuc: true };
 
 export function docCaiDatCamera() {
   try {
@@ -178,9 +178,14 @@ export function CaiDatChupAnhModal({ open, onClose, onSaved }) {
       <Row label="Độ phân giải">
         <Select className="w-full" value={cd.doPhanGiai} onChange={(v) => setCd({ ...cd, doPhanGiai: v })} options={DO_PHAN_GIAI} />
       </Row>
-      <Row label="Lật hình xem trước (như soi gương)" desc="Chỉ đổi hình trên màn hình, ảnh lưu vẫn đúng chiều thật">
-        <Switch checked={cd.latHinh} onChange={(v) => setCd({ ...cd, latHinh: v })} />
-      </Row>
+      <div className="mb-3 grid grid-cols-2 gap-3">
+        <Row label="Lật hình xem trước (như soi gương)" desc="Lật hình camera đang hiện trên màn hình">
+          <Switch checked={!!cd.latHinh} onChange={(v) => setCd({ ...cd, latHinh: v })} />
+        </Row>
+        <Row label="Lật ảnh khi chụp / lưu" desc="Ảnh lưu vào hồ sơ và thư mục được lật ngang">
+          <Switch checked={!!cd.latAnhLuu} onChange={(v) => setCd({ ...cd, latAnhLuu: v })} />
+        </Row>
+      </div>
 
       <div className="mb-2 mt-4 text-sm font-bold text-blue-800">Thư mục lưu ảnh trên máy</div>
       {hoTroThuMuc() ? (

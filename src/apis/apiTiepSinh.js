@@ -111,7 +111,7 @@ export const lhvDaoTao = (lopId, ids, trang_thai) => unwrap(api.post(`/xep-lop/l
 export const lhvChuyenLop = (lopId, ids, lop_moi) => unwrap(api.post(`/xep-lop/lop/${lopId}/chuyen-lop`, { ids, lop_moi }));
 // Danh sách giáo viên (nhập file XML DSGV của Sở)
 // Bảng giá theo thời gian áp dụng (Phòng Kế toán)
-export const getBangGia = () => unwrap(api.get("/ke-toan/bang-gia"));
+export const getBangGia = (params) => unwrap(api.get("/ke-toan/bang-gia", { params })); // params.dau_moi = tên CTV -> bảng giá riêng của CTV
 export const getLichSuBangGia = (params) => unwrap(api.get("/ke-toan/bang-gia/lich-su", { params }));
 export const themBangGia = (body) => unwrap(api.post("/ke-toan/bang-gia", body));
 export const suaBangGia = (id, body) => unwrap(api.put(`/ke-toan/bang-gia/${id}`, body));

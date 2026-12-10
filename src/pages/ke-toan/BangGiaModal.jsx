@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Spin, Tooltip, message } from "antd";
 import {
   FaTags, FaPlus, FaPenToSquare, FaTrashCan, FaCircleInfo, FaArrowRight, FaMotorcycle, FaCarSide,
-  FaClockRotateLeft, FaTableList, FaCheck,
+  FaClockRotateLeft, FaTableList, FaCheck, FaUsers, FaMagnifyingGlass,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
-import { getBangGia, getLichSuBangGia, themBangGia, suaBangGia, xoaBangGia, errMsg } from "../../apis/apiTiepSinh";
+import { getBangGia, getLichSuBangGia, themBangGia, suaBangGia, xoaBangGia, getXlDauMoi, errMsg } from "../../apis/apiTiepSinh";
 import { fmtDate, fmtDateTime, fmtTien } from "../tiep-sinh/tiepSinhShared";
 
 const C = { primary: "#0878F9", title: "#102D62", text: "#263B5E", sub: "#64748B", border: "#DCE7F5", success: "#16A34A", soft: "#EAF3FF", head: "#16357a", warn: "#B45309" };
@@ -16,7 +16,7 @@ const KHOAN = [
   { key: "hoc_phi", label: "Học phí", ngan: "Học phí" },
   { key: "phi_sk", label: "Phí sức khoẻ", ngan: "Phí SK", note: "Chỉ thu khi học viên khám theo lịch trung tâm" },
   { key: "phi_sh", label: "Phí sát hạch", ngan: "Phí SH" },
-  { key: "phi_gplx", label: "Phí GPLX", ngan: "Phí GPLX" },
+  { key: "phi_gplx", label: "Phí GPLX", ngan: "Phí GPLX", note: "Mô tô: không thu khi học viên đã có GPLX ô tô" },
   { key: "phi_khac", label: "Phí khác", ngan: "Phí khác" },
 ];
 // Bảng giá mô tô và ô tô cấu hình riêng (mỗi loại có thời gian áp dụng riêng)
@@ -109,7 +109,7 @@ function BangKhoan({ ct, loai }) {
 }
 
 /** Form thêm / sửa 1 bảng giá. cheDo: "them" | "sua" */
-function BieuGiaForm({ open, loai, cheDo, bg, list, onClose, onSaved }) {
+function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, onClose, onSaved }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const cuoi = list[list.length - 1] || null;
@@ -124,7 +124,8 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, onClose, onSaved }) {
   useEffect(() => {
     if (!open) return;
     form.resetFields();
-    const goc = cheDo === "them" ? cuoi : bg; // thêm mới: chép sẵn số tiền của bảng giá mới nhất để sửa nhanh
+    // thêm mới: chép sẵn số tiền của bảng giá mới nhất (CTV chưa có bảng giá -> chép bảng giá chung đang áp dụng)
+    const goc = cheDo === "them" ? cuoi || mau : bg;
     const ct = goc?.chi_tiet;
     const hang = Object.fromEntries(HANG.map((h) => [h.key, Object.fromEntries(KHOAN.map((k) => [k.key, ct?.hang?.[h.key]?.[k.key] ?? null]))]));
     form.setFieldsValue({
@@ -150,12 +151,14 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, onClose, onSaved }) {
     const v = await form.validateFields();
     const body = {
       loai,
+      dau_moi: dauMoi || undefined,
       khoan: v.khoan,
       hang: v.hang,
       ghi_chu: v.ghi_chu || "",
       den_ngay: v.den_ngay ? v.den_ngay.format(ISO) : null,
     };
-    if (loai === "moto") body.giam_tru_gplx = v.giam_tru_gplx ?? null;
+    // Phí GPLX bật -> HV có GPLX ô tô không thu Phí GPLX, không còn giảm trừ học phí riêng
+    if (loai === "moto") body.giam_tru_gplx = v.khoan.includes("phi_gplx") ? null : v.giam_tru_gplx ?? null;
     if (cheDo === "them") {
       if (cuoi) body.ket_thuc_cu = v.ket_thuc_cu.format(ISO);
       else body.tu_ngay = v.tu_ngay.format(ISO);
@@ -176,7 +179,7 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, onClose, onSaved }) {
     }
   };
 
-  const ten = LOAI[loai].label.toLowerCase();
+  const ten = LOAI[loai].label.toLowerCase() + (dauMoi ? ` của CTV ${dauMoi}` : "");
   const tieuDe = cheDo === "them" ? `Thêm bảng giá ${ten} mới` : `Sửa bảng giá ${ten} áp dụng từ ${fmtDate(bg?.tu_ngay)}`;
   return (
     <Modal open={open} onCancel={onClose} onOk={luu} confirmLoading={saving} okText="Lưu bảng giá" cancelText="Huỷ" width={1040} destroyOnHidden
@@ -296,11 +299,12 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, onClose, onSaved }) {
         </div>
         <div className="mt-1 text-[12px]" style={{ color: C.sub }}>
           {khoanBat.includes("phi_sk") && "* Phí SK chỉ cộng vào phải thu khi học viên khám theo lịch trung tâm. "}
+          {loai === "moto" && khoanBat.includes("phi_gplx") && "* Phí GPLX không thu khi học viên đã có GPLX ô tô. "}
           Học phí để trống = hạng đó chưa có giá; các khoản khác để trống = 0 đ.
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[280px_1fr]">
-          {loai === "moto" && (
+          {loai === "moto" && !khoanBat.includes("phi_gplx") && (
             <Form.Item name="giam_tru_gplx" label="Giảm trừ học phí khi HV đã có GPLX ô tô" className="!mb-0">
               <InputNumber {...MONEY} placeholder="0" suffix="đ" />
             </Form.Item>
@@ -323,13 +327,15 @@ function tachNoiDung(x) {
 }
 
 /** Lịch sử thay đổi cài đặt bảng giá */
-function LichSu({ loai }) {
-  const { data: res, isLoading } = useQuery({ queryKey: ["ke-toan-bang-gia-lich-su", loai], queryFn: () => getLichSuBangGia({ loai }), staleTime: 0 });
+function LichSu({ loai, dauMoi = null }) {
+  const { data: res, isLoading } = useQuery({
+    queryKey: ["ke-toan-bang-gia-lich-su", loai, dauMoi || ""], queryFn: () => getLichSuBangGia({ loai, dau_moi: dauMoi || undefined }), staleTime: 0,
+  });
   const ds = res?.data?.data || [];
   if (isLoading) return <div className="py-10 text-center"><Spin /></div>;
   if (!ds.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`Chưa có thay đổi nào ở bảng giá ${LOAI[loai].label.toLowerCase()}`} />;
   return (
-    <div className="flex max-h-[62vh] flex-col gap-2 overflow-y-auto pr-1">
+    <div className="flex max-h-[74vh] flex-col gap-2 overflow-y-auto pr-1">
       {ds.map((x) => {
         const hd = HANH_DONG[x.hanh_dong] || HANH_DONG.sua;
         const { dau, y } = tachNoiDung(x);
@@ -351,13 +357,13 @@ function LichSu({ loai }) {
   );
 }
 
-/** Cài đặt giá — chỉ Phòng Kế toán: bảng giá theo thời gian áp dụng, mỗi hạng gồm các khoản thu bật / tắt được */
-export default function BangGiaModal({ open, onClose }) {
+/** 1 bộ bảng giá (mô tô hoặc ô tô) — bảng giá chung hoặc của 1 CTV (dauMoi) — kèm thêm / sửa / xoá / lịch sử */
+function BoBangGia({ loai, dauMoi = null, xem, mau = null }) {
   const qc = useQueryClient();
   const [form, setForm] = useState(null); // { cheDo, bg }
-  const [loai, setLoai] = useState("moto");
-  const [xem, setXem] = useState("bang"); // bang | lich_su
-  const { data: res, isLoading } = useQuery({ queryKey: ["ke-toan-bang-gia"], queryFn: getBangGia, enabled: open });
+  const { data: res, isLoading } = useQuery({
+    queryKey: ["ke-toan-bang-gia", dauMoi || ""], queryFn: () => getBangGia(dauMoi ? { dau_moi: dauMoi } : undefined),
+  });
   const tatCa = useMemo(() => res?.data?.data || [], [res]);
   const list = useMemo(() => tatCa.filter((b) => (b.loai || "moto") === loai), [tatCa, loai]);
   const homNay = res?.data?.hom_nay || dayjs().format(ISO);
@@ -369,11 +375,12 @@ export default function BangGiaModal({ open, onClose }) {
     setForm(null);
     qc.invalidateQueries({ queryKey: ["ke-toan-bang-gia"] });
     qc.invalidateQueries({ queryKey: ["ke-toan-bang-gia-lich-su"] });
-    // giá đổi -> số phải thu ở tiếp sinh / kế toán / vào khóa tính lại
+    // giá đổi -> số phải thu ở tiếp sinh / kế toán / vào khóa / CTV tính lại
     qc.invalidateQueries({ queryKey: ["tiep-sinh-cau-hinh"] });
     qc.invalidateQueries({ queryKey: ["kt-hoc-vien"] });
     qc.invalidateQueries({ queryKey: ["kt-danh-sach"] });
     qc.invalidateQueries({ queryKey: ["kt-thong-ke"] });
+    qc.invalidateQueries({ queryKey: ["xl-dau-moi"] });
   };
   const xoa = async (b) => {
     try {
@@ -385,42 +392,17 @@ export default function BangGiaModal({ open, onClose }) {
     }
   };
 
+  if (xem === "lich_su") return <LichSu loai={loai} dauMoi={dauMoi} />;
   return (
-    <Modal open={open} onCancel={onClose} footer={null} width={1180} destroyOnHidden
-      title={<span className="flex items-center gap-2" style={{ color: C.title }}><FaTags style={{ color: C.primary }} /> Cài đặt giá — bảng giá theo thời gian áp dụng</span>}>
-      <Spin spinning={isLoading}>
-        <div className="mb-3 flex flex-wrap items-center gap-2">
-          {Object.entries(LOAI).map(([k, o]) => {
-            const on = loai === k;
-            const n = tatCa.filter((b) => (b.loai || "moto") === k).length;
-            return (
-              <button key={k} type="button" onClick={() => setLoai(k)}
-                className="flex h-11 items-center gap-2 rounded-xl border-2 px-5 text-[15px] font-bold transition"
-                style={on ? { background: o.color, borderColor: o.color, color: "#fff", boxShadow: `0 6px 16px ${o.color}44` } : { background: "#fff", borderColor: C.border, color: C.title }}>
-                <span className="text-[18px]">{o.icon}</span> Bảng giá {o.label.toLowerCase()}
-                <span className="rounded-full px-2 text-[12px]" style={on ? { background: "rgba(255,255,255,0.25)" } : { background: C.soft, color: C.primary }}>{n}</span>
-              </button>
-            );
-          })}
-          <div className="ml-auto flex rounded-xl border p-1" style={{ borderColor: C.border }}>
-            {[{ k: "bang", label: "Bảng giá", icon: <FaTableList /> }, { k: "lich_su", label: "Lịch sử thay đổi", icon: <FaClockRotateLeft /> }].map((t) => (
-              <button key={t.k} type="button" onClick={() => setXem(t.k)} aria-pressed={xem === t.k}
-                className="flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-semibold transition"
-                style={xem === t.k ? { background: C.soft, color: C.primary } : { color: C.sub }}>
-                {t.icon} {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {xem === "lich_su" ? <LichSu loai={loai} /> : (
-          <>
+    <Spin spinning={isLoading}>
             <div className="mb-3 flex flex-wrap items-center gap-3">
-              <div className="min-w-0 flex-1 rounded-xl px-4 py-2.5" style={{ background: dangAp ? "#DCF5E5" : "#FFF1DC" }}>
+              <div className="min-w-0 flex-1 rounded-xl px-4 py-2.5" style={{ background: dangAp ? "#DCF5E5" : dauMoi ? "#F3EDFF" : "#FFF1DC" }}>
                 {dangAp ? (
                   <span style={{ color: C.text }}>Đang áp dụng: bảng giá {ten} từ <b>{fmtDate(dangAp.tu_ngay)}</b>{dangAp.den_ngay ? <> đến <b>{fmtDate(dangAp.den_ngay)}</b></> : <> — <b>chưa có thời hạn</b></>}</span>
                 ) : (
-                  <span className="font-semibold" style={{ color: C.warn }}>Hôm nay chưa có bảng giá {ten} — học viên {ten} khai hôm nay sẽ hiện "Chưa có giá"</span>
+                  dauMoi
+                    ? <span style={{ color: C.text }}>Hôm nay CTV chưa có bảng giá {ten} riêng — học viên của CTV tính theo <b>bảng giá chung</b>. Bấm “Thêm bảng giá {ten}” để cài (số tiền chép sẵn từ bảng giá chung).</span>
+                    : <span className="font-semibold" style={{ color: C.warn }}>Hôm nay chưa có bảng giá {ten} — học viên {ten} khai hôm nay sẽ hiện "Chưa có giá"</span>
                 )}
               </div>
               <button type="button" onClick={() => setForm({ cheDo: "them" })}
@@ -436,8 +418,8 @@ export default function BangGiaModal({ open, onClose }) {
                 Thêm bảng giá mới: chọn ngày kết thúc bảng giá hiện tại, bảng giá mới tự áp dụng từ ngày kế tiếp.
               </span>
             </div>
-            {!list.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`Chưa có bảng giá ${ten} — bấm "Thêm bảng giá ${ten}"`} />}
-            <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto pr-1">
+            {!list.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`Chưa có bảng giá ${ten}${dauMoi ? " riêng" : ""} — bấm "Thêm bảng giá ${ten}"`} />}
+            <div className="flex max-h-[68vh] flex-col gap-3 overflow-y-auto pr-1">
               {[...list].reverse().map((b) => {
                 const tt = trangThai(b, homNay);
                 return (
@@ -451,9 +433,9 @@ export default function BangGiaModal({ open, onClose }) {
                         <button type="button" aria-label="Sửa bảng giá" onClick={() => setForm({ cheDo: "sua", bg: b })}
                           className="flex h-8 w-8 items-center justify-center rounded-lg border bg-white" style={{ borderColor: C.border, color: C.primary }}><FaPenToSquare /></button>
                       </Tooltip>
-                      {b.id === cuoi?.id && list.length > 1 && (
+                      {b.id === cuoi?.id && (list.length > 1 || dauMoi) && (
                         <Popconfirm title="Xoá bảng giá mới nhất?"
-                          description="Bảng giá trước sẽ áp dụng tiếp, chưa có thời hạn."
+                          description={list.length > 1 ? "Bảng giá trước sẽ áp dụng tiếp, chưa có thời hạn." : "CTV không còn bảng giá riêng — học viên tính theo bảng giá chung."}
                           okText="Xoá" okButtonProps={{ danger: true }} cancelText="Huỷ" onConfirm={() => xoa(b)}>
                           <Tooltip title="Xoá">
                             <button type="button" aria-label="Xoá bảng giá" className="flex h-8 w-8 items-center justify-center rounded-lg border bg-white text-red-500" style={{ borderColor: C.border }}><FaTrashCan /></button>
@@ -464,7 +446,9 @@ export default function BangGiaModal({ open, onClose }) {
                     <BangKhoan ct={b.chi_tiet} loai={loai} />
                     {(loai === "moto" || b.chi_tiet?.khoan?.includes("phi_sk")) && (
                       <div className="flex flex-wrap gap-x-6 border-t px-4 py-2 text-[13px]" style={{ borderColor: C.border, color: C.text }}>
-                        {loai === "moto" && <span>Giảm trừ học phí khi HV đã có GPLX ô tô: <b>{b.chi_tiet?.giam_tru_gplx ? fmtTien(b.chi_tiet.giam_tru_gplx) : "Không"}</b></span>}
+                        {loai === "moto" && (b.chi_tiet?.khoan?.includes("phi_gplx")
+                          ? <span>Phí GPLX <b>không thu</b> khi HV đã có GPLX ô tô</span>
+                          : <span>Giảm trừ học phí khi HV đã có GPLX ô tô: <b>{b.chi_tiet?.giam_tru_gplx ? fmtTien(b.chi_tiet.giam_tru_gplx) : "Không"}</b></span>)}
                         {b.chi_tiet?.khoan?.includes("phi_sk") && <span style={{ color: C.sub }}>Phí SK chỉ thu khi khám theo lịch trung tâm</span>}
                       </div>
                     )}
@@ -472,10 +456,130 @@ export default function BangGiaModal({ open, onClose }) {
                 );
               })}
             </div>
-          </>
-        )}
-      </Spin>
-      <BieuGiaForm open={!!form} loai={loai} cheDo={form?.cheDo} bg={form?.bg} list={list} onClose={() => setForm(null)} onSaved={daLuu} />
+      <BieuGiaForm open={!!form} loai={loai} cheDo={form?.cheDo} bg={form?.bg} list={list} dauMoi={dauMoi} mau={mau}
+        onClose={() => setForm(null)} onSaved={daLuu} />
+    </Spin>
+  );
+}
+
+const boDau = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+const TIM = "#7C3AED";
+
+/** Tab Giá CTV: chọn CTV bên trái — bên phải là bảng giá mô tô / ô tô riêng của CTV, cùng kiểu bảng giá chung */
+function GiaCtv({ xem, ctvCoGia, giaChung }) {
+  const [tim, setTim] = useState("");
+  const [chon, setChon] = useState(null);
+  const [loai, setLoai] = useState("moto");
+  const { data: dsRes, isLoading } = useQuery({ queryKey: ["xl-dau-moi"], queryFn: getXlDauMoi, staleTime: 0 });
+  const ds = useMemo(() => {
+    const t = boDau(tim);
+    const co = (d) => (ctvCoGia[d.ten] ? 1 : 0);
+    return (dsRes?.data?.data || []).filter((d) => !t || boDau(d.ten).includes(t) || boDau(d.ma).includes(t))
+      .sort((a, b) => co(b) - co(a) || a.ten.localeCompare(b.ten, "vi"));
+  }, [dsRes, tim, ctvCoGia]);
+  const dangChon = chon ?? ds[0]?.ten ?? null; // chưa chọn -> CTV đầu danh sách
+  const homNay = dayjs().format(ISO);
+  const mau = giaChung.find((b) => (b.loai || "moto") === loai && b.tu_ngay <= homNay && (!b.den_ngay || b.den_ngay >= homNay)) || null;
+  const soBo = ctvCoGia[dangChon] || {};
+
+  return (
+    <div className="grid min-h-[70vh] gap-5 md:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="flex max-h-[76vh] min-h-0 flex-col gap-2 rounded-2xl border p-3" style={{ borderColor: C.border, background: "#F8FBFF" }}>
+        <Input allowClear placeholder="Tìm CTV (tên, mã)" value={tim} onChange={(e) => setTim(e.target.value)} prefix={<FaMagnifyingGlass style={{ color: C.sub }} />} />
+        <div className="flex items-center gap-2 px-1 text-[14px] font-bold" style={{ color: C.title }}><FaUsers style={{ color: TIM }} /> Cộng tác viên ({ds.length})</div>
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+          {isLoading && <div className="py-8 text-center"><Spin /></div>}
+          {!isLoading && !ds.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có CTV (thêm CTV ở màn Quản lý CTV)" />}
+          {ds.map((d) => {
+            const on = d.ten === dangChon;
+            const co = ctvCoGia[d.ten];
+            return (
+              <button key={d.ten} type="button" onClick={() => setChon(d.ten)}
+                className="flex w-full items-center gap-2 rounded-xl border-2 bg-white px-3 py-2 text-left transition hover:border-violet-300"
+                style={{ borderColor: on ? TIM : "transparent" }}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14.5px] font-semibold" style={{ color: C.title }}>{d.ten}</span>
+                  <span className="block text-[12.5px]" style={{ color: C.sub }}>{d.ma} · {d.tong} HV</span>
+                </span>
+                {co ? (
+                  <span className="flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-semibold" style={{ background: "#DCF5E5", color: C.success }}>
+                    <FaTags /> {[co.moto && "Mô tô", co.oto && "Ô tô"].filter(Boolean).join(" · ")}
+                  </span>
+                ) : (
+                  <span className="shrink-0 text-[12px]" style={{ color: C.sub }}>Giá chung</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {!dangChon ? (
+        <div className="flex items-center justify-center"><Empty description="Chọn một CTV bên trái" /></div>
+      ) : (
+        <div className="min-w-0">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span className="mr-2 text-[19px] font-bold" style={{ color: C.title }}>Bảng giá CTV — {dangChon}</span>
+            {Object.entries(LOAI).map(([k, o]) => {
+              const on = loai === k;
+              return (
+                <button key={k} type="button" onClick={() => setLoai(k)}
+                  className="flex h-9 items-center gap-2 rounded-lg border-2 px-4 text-[14px] font-bold transition"
+                  style={on ? { background: o.color, borderColor: o.color, color: "#fff" } : { background: "#fff", borderColor: C.border, color: C.title }}>
+                  {o.icon} {o.label}
+                  <span className="rounded-full px-2 text-[12px]" style={on ? { background: "rgba(255,255,255,0.25)" } : { background: C.soft, color: C.primary }}>{soBo[k] || 0}</span>
+                </button>
+              );
+            })}
+          </div>
+          <BoBangGia key={`${dangChon}-${loai}`} loai={loai} dauMoi={dangChon} xem={xem} mau={mau} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Cài đặt giá — chỉ Phòng Kế toán: bảng giá theo thời gian áp dụng (chung + riêng từng CTV), mỗi hạng gồm các khoản thu bật / tắt được */
+export default function BangGiaModal({ open, onClose }) {
+  const [loai, setLoai] = useState("moto"); // moto | oto | ctv
+  const [xem, setXem] = useState("bang"); // bang | lich_su
+  const { data: res } = useQuery({ queryKey: ["ke-toan-bang-gia", ""], queryFn: () => getBangGia(), enabled: open });
+  const tatCa = useMemo(() => res?.data?.data || [], [res]);
+  const ctvCoGia = useMemo(() => res?.data?.ctv_co_gia || {}, [res]);
+  const soCtv = Object.keys(ctvCoGia).length;
+
+  return (
+    <Modal open={open} onCancel={onClose} footer={null} width="min(1640px, 97vw)" centered destroyOnHidden
+      title={<span className="flex items-center gap-2" style={{ color: C.title }}><FaTags style={{ color: C.primary }} /> Cài đặt giá — bảng giá theo thời gian áp dụng</span>}>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {Object.entries(LOAI).map(([k, o]) => {
+          const on = loai === k;
+          const n = tatCa.filter((b) => (b.loai || "moto") === k).length;
+          return (
+            <button key={k} type="button" onClick={() => setLoai(k)}
+              className="flex h-11 items-center gap-2 rounded-xl border-2 px-5 text-[15px] font-bold transition"
+              style={on ? { background: o.color, borderColor: o.color, color: "#fff", boxShadow: `0 6px 16px ${o.color}44` } : { background: "#fff", borderColor: C.border, color: C.title }}>
+              <span className="text-[18px]">{o.icon}</span> Bảng giá {o.label.toLowerCase()}
+              <span className="rounded-full px-2 text-[12px]" style={on ? { background: "rgba(255,255,255,0.25)" } : { background: C.soft, color: C.primary }}>{n}</span>
+            </button>
+          );
+        })}
+        <button type="button" onClick={() => setLoai("ctv")}
+          className="flex h-11 items-center gap-2 rounded-xl border-2 px-5 text-[15px] font-bold transition"
+          style={loai === "ctv" ? { background: TIM, borderColor: TIM, color: "#fff", boxShadow: `0 6px 16px ${TIM}44` } : { background: "#fff", borderColor: C.border, color: C.title }}>
+          <span className="text-[18px]"><FaUsers /></span> Giá CTV
+          <span className="rounded-full px-2 text-[12px]" style={loai === "ctv" ? { background: "rgba(255,255,255,0.25)" } : { background: "#F3EDFF", color: TIM }}>{soCtv}</span>
+        </button>
+        <div className="ml-auto flex rounded-xl border p-1" style={{ borderColor: C.border }}>
+          {[{ k: "bang", label: "Bảng giá", icon: <FaTableList /> }, { k: "lich_su", label: "Lịch sử thay đổi", icon: <FaClockRotateLeft /> }].map((t) => (
+            <button key={t.k} type="button" onClick={() => setXem(t.k)} aria-pressed={xem === t.k}
+              className="flex h-9 items-center gap-2 rounded-lg px-3 text-[14px] font-semibold transition"
+              style={xem === t.k ? { background: C.soft, color: C.primary } : { color: C.sub }}>
+              {t.icon} {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {loai === "ctv" ? <GiaCtv xem={xem} ctvCoGia={ctvCoGia} giaChung={tatCa} /> : <BoBangGia key={loai} loai={loai} xem={xem} />}
     </Modal>
   );
 }

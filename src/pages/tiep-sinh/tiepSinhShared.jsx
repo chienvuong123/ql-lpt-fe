@@ -84,14 +84,16 @@ export function tinhPhaiThu(hs, cfg = {}) {
  * Bảng giá theo thời gian áp dụng (Phòng Kế toán cài đặt): biểu giá có tu_ngay <= ngày khai hồ sơ <= den_ngay (trống = chưa có thời hạn).
  * cfg.bang_gia = các biểu giá; không có -> dùng giá phẳng trong cfg (dữ liệu cũ).
  */
-export function giaTheoNgay(cfg = {}, ngay, loai = "moto") {
+export function giaTheoNgay(cfg = {}, ngay, loai = "moto", dauMoi = null) {
   if (!Array.isArray(cfg.bang_gia)) return cfg;
   const d = String(ngay || dayjs().format("YYYY-MM-DD")).slice(0, 10);
-  return cfg.bang_gia.find((b) => (b.loai || "moto") === loai && b.tu_ngay <= d && (!b.den_ngay || b.den_ngay >= d)) || {};
+  const tim = (ds) => ds?.find((b) => (b.loai || "moto") === loai && b.tu_ngay <= d && (!b.den_ngay || b.den_ngay >= d));
+  // CTV có bảng giá riêng hiệu lực vào ngày đó -> theo bảng giá CTV (cfg.bang_gia_ctv), không thì bảng giá chung
+  return (dauMoi && tim(cfg.bang_gia_ctv?.[String(dauMoi).trim()])) || tim(cfg.bang_gia) || {};
 }
-/** Giá áp dụng cho hồ sơ: bảng giá mô tô / ô tô theo hạng, tại ngày học viên khai hồ sơ (hồ sơ mới -> hôm nay) */
+/** Giá áp dụng cho hồ sơ: bảng giá mô tô / ô tô (của CTV nếu có) theo hạng, tại ngày học viên khai hồ sơ (hồ sơ mới -> hôm nay) */
 export const giaHoSo = (cfg, hs) =>
-  giaTheoNgay(cfg, hs?.thoi_gian_khai || hs?.created_at, loaiHinhMeta(hs?.loai_hinh)?.oto ? "oto" : "moto");
+  giaTheoNgay(cfg, hs?.thoi_gian_khai || hs?.created_at, loaiHinhMeta(hs?.loai_hinh)?.oto ? "oto" : "moto", hs?.dau_moi);
 
 /**
  * Chi tiết khoản thu của biểu giá: { khoan: [bật], hang: { gia_a1: { hoc_phi, phi_sk, phi_sh, phi_gplx, phi_khac } }, giam_tru_gplx }.
@@ -116,13 +118,16 @@ function tinhPhaiThuGoc(hs, rawCfg) {
   // Học phí: tắt -> 0; bật mà hạng chưa có giá / chưa có biểu giá -> null (chưa có giá)
   const giaGoc = !h ? null : bat("hoc_phi") ? soTien(h.hoc_phi) : 0;
   // HV mô tô đã có GPLX ô tô -> giảm trừ học phí theo bảng giá (không áp dụng khi học ô tô)
-  const coGiamTru = !!hs.gplx_hang && !meta?.oto;
+  // Bảng giá có khoản Phí GPLX -> HV đã có GPLX ô tô không thu Phí GPLX; bảng giá cũ -> giảm trừ vào học phí
+  const coGplxOto = !!hs.gplx_hang && !meta?.oto;
+  const mienPhiGplx = coGplxOto && bat("phi_gplx");
+  const coGiamTru = coGplxOto && !bat("phi_gplx");
   const giamTru = coGiamTru ? soTien(ct?.giam_tru_gplx) || 0 : 0;
   const hocPhi = giaGoc === null ? null : Math.max(0, giaGoc - giamTru);
   // Phí SK chỉ thu khi khám theo lịch trung tâm; các khoản khác bật mà để trống = 0
   const phiKham = hs.kham_suc_khoe === KHAM_SK_TRUNG_TAM && bat("phi_sk") ? soTien(h?.phi_sk) || 0 : 0;
   const phiSh = bat("phi_sh") ? soTien(h?.phi_sh) || 0 : 0;
-  const phiGplx = bat("phi_gplx") ? soTien(h?.phi_gplx) || 0 : 0;
+  const phiGplx = bat("phi_gplx") && !mienPhiGplx ? soTien(h?.phi_gplx) || 0 : 0;
   const phiKhac = bat("phi_khac") ? soTien(h?.phi_khac) || 0 : 0;
   const phiThem = phiSh + phiGplx + phiKhac;
   const nhapTay = soTien(hs.tong_thu);
@@ -131,7 +136,7 @@ function tinhPhaiThuGoc(hs, rawCfg) {
   // Chiết khấu (giảm trừ lệ phí do tiếp sinh / kế toán nhập)
   const chietKhau = Number(hs.chiet_khau) || 0;
   const conLai = (tong) => (tong === null ? null : tong - duocChuyen - chietKhau);
-  const khoan = { phiKham, phiSh, phiGplx, phiKhac };
+  const khoan = { phiKham, phiSh, phiGplx, phiKhac, mienPhiGplx: mienPhiGplx && soTien(h?.phi_gplx) ? soTien(h?.phi_gplx) : 0 };
   if (nhapTay !== null) return { tong: nhapTay, hocPhi, ...khoan, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
   const thieuGia = hocPhi === null;
   const tong = thieuGia ? null : hocPhi + phiKham + phiThem;
@@ -530,7 +535,7 @@ export function CccdScanModal({ open, onClose, onResult }) {
 
 // ─── Ảnh ─────────────────────────────────────
 /** Thu ảnh về khung 3x4, rộng tối đa 600px, JPEG ~85% */
-export function toPortraitDataUrl(source, srcW, srcH) {
+export function toPortraitDataUrl(source, srcW, srcH, { lat = false } = {}) {
   const ratio = 3 / 4;
   let cw = srcW;
   let ch = srcW / ratio;
@@ -545,7 +550,13 @@ export function toPortraitDataUrl(source, srcW, srcH) {
   const canvas = document.createElement("canvas");
   canvas.width = outW;
   canvas.height = outH;
-  canvas.getContext("2d").drawImage(source, sx, sy, cw, ch, 0, 0, outW, outH);
+  const ctx = canvas.getContext("2d");
+  if (lat) {
+    // lật ngang (như soi gương)
+    ctx.translate(outW, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(source, sx, sy, cw, ch, 0, 0, outW, outH);
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 
