@@ -844,6 +844,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
 
   // Khi đổi hồ sơ: nạp form + nhảy tới bước phù hợp
   const loadedId = useRef(null);
+  const loadedLoai = useRef(null);
   const prefillToast = useRef(true);
   // Đã gõ / quét thông tin nhưng chưa bấm Lưu -> cảnh báo khi F5 / đóng tab (tránh mất dữ liệu vừa sửa)
   const chuaLuu = useRef(false);
@@ -879,6 +880,12 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       setForms(mauTheoHang(hs.hang));
       setNgayLam(ngayLamDonMacDinh(hs));
       setFromScan(false);
+      loadedLoai.current = hs.loai_hinh;
+    } else if (hs && loadedId.current === hs.id && hs.loai_hinh !== loadedLoai.current) {
+      // Hạng đổi ngoài form (Chuyển hạng) -> cập nhật luôn hạng đăng ký / khoá học trên form + mẫu in theo hạng mới
+      loadedLoai.current = hs.loai_hinh;
+      form.setFieldsValue({ loai_hinh: hs.loai_hinh, hang: hs.hang, khoa_hoc: hs.khoa_hoc });
+      setForms(mauTheoHang(hs.hang));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi hồ sơ
   }, [id, hs, form]);

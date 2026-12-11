@@ -6,9 +6,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Checkbox, Input, InputNumber, Modal, Radio, Select, Tooltip, message } from "antd";
 import { SwapOutlined, SyncOutlined, HeartOutlined, StopOutlined, TagsOutlined } from "@ant-design/icons";
 import {
-  getDanhSachHoSo, getCauHinhTiepSinh, chuyenHocPhiHoSo, chuyenHangHoSo, chuyenPhiKhamHoSo, boHocHoSo, chietKhauHoSo, errMsg,
+  getDanhSachHoSo, getCauHinhTiepSinh, chuyenHocPhiHoSo, chuyenHangHoSo, chuyenPhiKhamHoSo, boHocHoSo, chietKhauHoSo, getLichSuChuyenHang, errMsg,
 } from "../../apis/apiTiepSinh";
-import { LOAI_HINH_OPTIONS, KHAM_SK_TRUNG_TAM, tinhPhaiThu, giaHoSo, fmtTien, fmtDate } from "./tiepSinhShared";
+import { AnhMinhChungInput, XemMinhChung } from "./MinhChung";
+import { LOAI_HINH_OPTIONS, KHAM_SK_TRUNG_TAM, tinhPhaiThu, giaHoSo, fmtTien, fmtDate, fmtDateTime } from "./tiepSinhShared";
 import { ChietKhauModal } from "./ChietKhau";
 
 const MONEY = {
@@ -126,15 +127,46 @@ function ChuyenHocPhiModal({ hs, open, onClose, onDone }) {
 }
 
 // ─── 9. Chuyển hạng ─────────────────────────────
+const KT_XU_LY = { khong: "Không phát sinh chi phí", thu_them: "Đã thu thêm", hoan: "Đã hoàn tiền" };
+
+/** Lịch sử các lần chuyển hạng của HV (kèm ảnh minh chứng, trạng thái kế toán duyệt) */
+function LichSuChuyenHang({ hs, open }) {
+  const { data } = useQuery({ queryKey: ["tiep-sinh-ls-chuyen-hang", hs.id], queryFn: () => getLichSuChuyenHang(hs.id), enabled: open, staleTime: 0 });
+  const ds = data?.data || [];
+  if (!ds.length) return null;
+  return (
+    <div className="mb-3">
+      <div className="mb-1 text-[13px] font-medium text-slate-600">Lịch sử chuyển hạng</div>
+      <div className="max-h-[180px] overflow-y-auto rounded-lg border border-slate-200">
+        {ds.map((x) => (
+          <div key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-slate-100 px-3 py-1.5 text-[12.5px] last:border-b-0">
+            <span className="text-slate-500">{fmtDateTime(x.created_at)}</span>
+            <span>{x.tu_loai_hinh} → <b className="text-violet-700">{x.den_loai_hinh}</b></span>
+            <span className="text-slate-500">{x.nguoi_gui}</span>
+            {x.trang_thai === "da_duyet"
+              ? <span className="rounded bg-blue-50 px-1.5 text-blue-700">KT đã duyệt{x.kt_xu_ly && x.kt_xu_ly !== "khong" ? ` · ${KT_XU_LY[x.kt_xu_ly]} ${fmtTien(x.kt_so_tien)}` : ""}</span>
+              : x.trang_thai === "thay_the"
+                ? <span className="rounded bg-slate-100 px-1.5 text-slate-500">Đã thay bằng lần chuyển sau</span>
+                : <span className="rounded bg-orange-50 px-1.5 text-orange-700">Chờ kế toán duyệt</span>}
+            <span className="ml-auto"><XemMinhChung ycId={x.id} soAnh={x.so_anh} /></span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function ChuyenHangModal({ hs, open, onClose, onDone }) {
   const cfg = useCfg();
   const [moi, setMoi] = useState();
   const [ghiChu, setGhiChu] = useState("");
+  const [anh, setAnh] = useState([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     if (open) {
       setMoi(undefined);
       setGhiChu("");
+      setAnh([]);
     }
   }, [open]);
   const cu = tinhPhaiThu(hs, cfg)?.tong ?? null;
@@ -143,8 +175,11 @@ function ChuyenHangModal({ hs, open, onClose, onDone }) {
   const ok = async () => {
     setLoading(true);
     try {
-      await chuyenHangHoSo(hs.id, { loai_hinh: moi, ghi_chu: ghiChu });
-      message.success("Đã chuyển hạng — cần in lại hồ sơ theo hạng mới");
+      const r = await chuyenHangHoSo(hs.id, { loai_hinh: moi, ghi_chu: ghiChu, anh_minh_chung: anh });
+      const kt = r?.data?.cho_ke_toan
+        ? " · Đã gửi kế toán chờ thu thêm / hoàn tiền — HV chưa hiện ở danh sách Đào tạo cho tới khi kế toán duyệt"
+        : " · Đã báo kế toán (không phát sinh chi phí)";
+      message.success(`Đã chuyển hạng sang ${moi} — cần in lại hồ sơ theo hạng mới${kt}`, 7);
       onDone();
     } catch (e) {
       message.error(errMsg(e));
@@ -153,9 +188,10 @@ function ChuyenHangModal({ hs, open, onClose, onDone }) {
     }
   };
   return (
-    <Modal open={open} onCancel={onClose} title="Chuyển hạng đào tạo" okText="Chuyển hạng"
-      onOk={ok} okButtonProps={{ loading, disabled: !moi }} destroyOnHidden>
+    <Modal open={open} onCancel={onClose} title="Chuyển hạng đào tạo" okText="Chuyển hạng" width={620}
+      onOk={ok} okButtonProps={{ loading, disabled: !moi || !anh.length }} destroyOnHidden>
       <TomTat hs={hs} />
+      <LichSuChuyenHang hs={hs} open={open} />
       <Field label="Chuyển sang">
         <Select className="w-full" placeholder="Chọn loại hình mới" value={moi} onChange={setMoi}
           options={LOAI_HINH_OPTIONS.filter((o) => o.value !== hs.loai_hinh)} />
@@ -171,8 +207,20 @@ function ChuyenHangModal({ hs, open, onClose, onDone }) {
         </div>
       )}
       <Field label="Ghi chú">
-        <Input value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} />
+        <Input value={ghiChu} onChange={(e) => setGhiChu(e.target.value)} placeholder="VD: HV xin đổi sang học xe côn tay" />
       </Field>
+      <Field label={<span>Ảnh minh chứng <span className="text-red-500">*</span> <span className="font-normal text-slate-400">(ảnh chụp màn hình tin nhắn, đơn xin chuyển hạng... để lưu tư liệu)</span></span>}>
+        <AnhMinhChungInput value={anh} onChange={setAnh} active={open} />
+      </Field>
+      {moi && chenh !== null && (
+        chenh === 0 ? (
+          <Alert className="!mb-2" type="info" showIcon message="Không phát sinh chi phí — hệ thống gửi thông báo để kế toán bấm duyệt." />
+        ) : (
+          <Alert className="!mb-2" type="warning" showIcon
+            message={`Chênh giá — gửi kế toán chờ ${chenh > 0 ? "thu thêm" : "hoàn trả"} ${fmtTien(Math.abs(chenh))}.`}
+            description="Học viên chỉ hiện ở danh sách Phòng Đào tạo sau khi kế toán xử lý xong và bấm duyệt." />
+        )
+      )}
       {hs.trang_thai === "da_in" && (
         <Alert type="warning" showIcon message="Hồ sơ đã in — sau khi chuyển hạng, hồ sơ về trạng thái Đã duyệt để in lại bộ hồ sơ theo hạng mới." />
       )}
@@ -292,8 +340,10 @@ export function NghiepVuButtons({ hs, className = "" }) {
   const boHoc = hs.trang_thai === "bo_hoc";
   const camLy = {
     hoc_phi: daChuyenHocPhi ? "Học phí đã được chuyển trước đó" : hs.khoa_da_vao ? `Đã vào khoá ${hs.khoa_da_vao}` : null,
-    // Đã vào lớp đã khai giảng -> khoá (chỉ còn Bỏ học)
-    hang: boHoc ? "Học viên đã bỏ học" : hs.kt_thu_at ? "Kế toán đã thu — không chuyển hạng được" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
+    // Chuyển hạng: mở cho tới khi HV được xếp vào khoá (lớp) bên Đào tạo — kế toán đã thu vẫn chuyển được (gửi KT thu thêm / hoàn)
+    hang: boHoc ? "Học viên đã bỏ học"
+      : hs.lop_id || hs.khai_giang_at ? "Học viên đã được xếp vào khoá học bên Đào tạo — không chuyển hạng được"
+      : null,
     kham: hs.kt_thu_at ? "Kế toán đã thu — không đổi khám sức khoẻ được" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
     bo_hoc: boHoc ? "Học viên đã bỏ học" : null,
     chiet_khau: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
@@ -303,6 +353,8 @@ export function NghiepVuButtons({ hs, className = "" }) {
     qc.invalidateQueries({ queryKey: ["tiep-sinh-ho-so"] });
     qc.invalidateQueries({ queryKey: ["tiep-sinh-list"] });
     qc.invalidateQueries({ queryKey: ["tiep-sinh-thong-ke"] });
+    qc.invalidateQueries({ queryKey: ["kt-chuyen-hang"] });
+    qc.invalidateQueries({ queryKey: ["tiep-sinh-ls-chuyen-hang"] });
   };
   const props = (k) => ({ hs, open: open === k, onClose: () => setOpen(null), onDone: done });
   return (

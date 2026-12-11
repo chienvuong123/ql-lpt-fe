@@ -5,14 +5,15 @@ import {
   FaSackDollar, FaUsers, FaWallet, FaCircleCheck, FaDatabase, FaRegCalendarDays, FaFileExcel, FaClock,
   FaClipboardList, FaTags, FaGear, FaPrint, FaCreditCard, FaCircleInfo, FaPhone, FaUserTie,
   FaArrowTrendUp, FaArrowTrendDown, FaMoneyBill1, FaBuildingColumns, FaUser, FaMoneyCheckDollar,
-  FaHouse, FaCar, FaGraduationCap, FaHeartPulse, FaUserSlash, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown,
+  FaHouse, FaCar, FaGraduationCap, FaHeartPulse, FaUserSlash, FaCarSide, FaMotorcycle, FaIdCard, FaCircleDollarToSlot, FaMagnifyingGlass, FaAnglesLeft, FaAnglesRight, FaChevronUp, FaChevronDown, FaArrowsRotate,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
-import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, ktThuPhi, ktChietKhau, errMsg } from "../../apis/apiTiepSinh";
+import { getKtThongKe, getKtDanhSach, getKtChiTiet, getKtDot, getKtChuyenHang, ktThuPhi, ktChietKhau, errMsg } from "../../apis/apiTiepSinh";
 import { ChietKhauModal, ChietKhauNote } from "../tiep-sinh/ChietKhau";
 import DuyetDotModal from "./DuyetDotModal";
 import BangGiaModal from "./BangGiaModal";
+import ChuyenHangKtModal from "./ChuyenHangKtModal";
 import ChonDauMoi from "../tiep-sinh/ChonDauMoi";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
 import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
@@ -484,6 +485,10 @@ export default function PhongKeToan() {
   // Đợt gửi từ tiếp sinh còn học viên chờ kế toán duyệt
   const [dotOpen, setDotOpen] = useState(false);
   const [giaOpen, setGiaOpen] = useState(false);
+  const [chOpen, setChOpen] = useState(false);
+  // Chuyển hạng tiếp sinh gửi lên chờ kế toán duyệt
+  const { data: chRes } = useQuery({ queryKey: ["kt-chuyen-hang", "cho_duyet"], queryFn: () => getKtChuyenHang({ trang_thai: "cho_duyet" }), refetchInterval: 15000, staleTime: 0 });
+  const chCho = chRes?.data?.cho_duyet || 0;
   const { data: dotRes } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, refetchInterval: 15000, staleTime: 0 });
   const dotChoDuyet = (dotRes?.data || []).filter((d) => d.cho_duyet > 0);
   // Số HV chờ duyệt theo bên gửi: Tiếp sinh / Đào tạo (nhập DS hàng loạt ở Vào khóa)
@@ -669,6 +674,15 @@ export default function PhongKeToan() {
               </Badge>
             </Tooltip>
           ))}
+          <Tooltip title={chCho ? `${chCho} học viên chuyển hạng chờ duyệt${chRes?.data?.cho_thu_hoan ? ` (${chRes.data.cho_thu_hoan} cần thu thêm / hoàn tiền)` : ""}` : "Chuyển hạng từ Tiếp sinh"}>
+            <Badge count={chCho} overflowCount={999}>
+              <button type="button" onClick={() => setChOpen(true)}
+                className="flex h-10 items-center gap-2 rounded-xl px-3.5 text-[14px] font-bold text-white transition hover:brightness-110"
+                style={{ background: "linear-gradient(180deg, #F59E0B, #EA7A0C)", color: "#fff", boxShadow: "0 6px 16px #EA7A0C55" }}>
+                <FaArrowsRotate className="text-[16px]" /> Chuyển hạng
+              </button>
+            </Badge>
+          </Tooltip>
           <Tooltip title="Bảng giá học phí, phí khám sức khoẻ theo thời gian áp dụng">
             <button type="button" onClick={() => setGiaOpen(true)}
               className="flex h-10 items-center gap-2 rounded-xl border-2 bg-white px-3.5 text-[14px] font-bold transition hover:brightness-95"
@@ -875,6 +889,7 @@ export default function PhongKeToan() {
 
       <ChiTietHocVienModal id={chiTietId} open={!!chiTietId} onClose={() => setChiTietId(null)} />
       <BangGiaModal open={giaOpen} onClose={() => setGiaOpen(false)} />
+      <ChuyenHangKtModal open={chOpen} onClose={() => setChOpen(false)} />
       <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} onClose={() => setDotOpen(false)} onChanged={refresh} />
     </div>
   );

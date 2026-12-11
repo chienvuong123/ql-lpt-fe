@@ -36,6 +36,8 @@ export const xoaDauMoiTiepSinh = (ten) => unwrap(api.post("/dau-moi/xoa", { ten 
 // Nghiệp vụ sau duyệt
 export const chuyenHocPhiHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuyen-hoc-phi`, body));
 export const chuyenHangHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuyen-hang`, body));
+export const getLichSuChuyenHang = (id) => unwrap(api.get(`/ho-so/${id}/chuyen-hang`));
+export const getAnhChuyenHang = (ycId) => unwrap(api.get(`/chuyen-hang/${ycId}/anh`));
 export const chuyenPhiKhamHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/chuyen-phi-kham`, body));
 export const boHocHoSo = (id, body) => unwrap(api.post(`/ho-so/${id}/bo-hoc`, body));
 export const chietKhauHoSo = (id, body) => unwrap(api.put(`/ho-so/${id}/chiet-khau`, body));
@@ -75,6 +77,9 @@ export const getKtDot = () => unwrap(api.get("/ke-toan/dot"));
 export const getKtChiTietDot = (id) => unwrap(api.get(`/ke-toan/dot/${id}`));
 export const ktDuyetDot = (id, ids, khoan) => unwrap(api.post(`/ke-toan/dot/${id}/duyet`, { ids, khoan }));
 export const ktDuyetBoHoc = (id, ids, ghi_chu) => unwrap(api.post(`/ke-toan/dot/${id}/duyet-bo-hoc`, { ids, ghi_chu }));
+// Chuyển hạng: tiếp sinh báo lên, kế toán duyệt (thu thêm / hoàn tiền)
+export const getKtChuyenHang = (params) => unwrap(api.get("/ke-toan/chuyen-hang", { params }));
+export const ktDuyetChuyenHang = (id, body) => unwrap(api.post(`/ke-toan/chuyen-hang/${id}/duyet`, body));
 // Đào tạo — xếp lớp học viên (chỉ HV kế toán đã thu đủ tiền)
 export const getXlDuDieuKien = (params) => unwrap(api.get("/xep-lop/du-dieu-kien", { params }));
 export const getXlLop = (params) => unwrap(api.get("/xep-lop/lop", { params }));
