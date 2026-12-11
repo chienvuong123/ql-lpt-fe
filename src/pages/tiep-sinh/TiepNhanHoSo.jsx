@@ -276,6 +276,28 @@ const CanhBao = ({ text }) => (
 const GPLX_HANG = ["B", "B1", "B2", "C", "C1", "D", "D1", "D2", "E", "BE", "C1E", "CE", "D1E", "D2E", "DE", "F", "FB2", "FC", "FD", "FE"]
   .map((h) => ({ value: h, label: `Hạng ${h}` }));
 
+/** HV đã được xếp vào khoá (lớp) bên Đào tạo -> khung xanh "Đã vào khoá học" */
+function DaVaoKhoa({ hs }) {
+  const l = hs.lop_vao_khoa || {};
+  const ngay = l.xep_lop_at || hs.xep_lop_at;
+  const tenKhoa = [l.hang, l.khoa].filter(Boolean).join(" - ");
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border-2 border-green-400 bg-green-50 px-4 py-3">
+      <div className="flex items-center gap-3 text-green-700">
+        <FaGraduationCap className="text-[34px]" />
+        <span className="text-[20px] font-extrabold">Đã vào khoá học</span>
+        <CheckCircleFilled className="text-[22px]" />
+      </div>
+      <div className="ml-auto border-l-2 border-green-200 pl-5 text-[13.5px] text-slate-700">
+        <div className="flex items-center gap-2"><FaRegCalendarAlt className="text-green-700" /> Ngày vào khoá: <b>{ngay ? fmtDate(ngay) : "—"}</b></div>
+        <div className="mt-0.5 flex items-center gap-2"><FaIdCard className="text-green-700" /> Khoá: <b>{tenKhoa || "—"}</b>
+          {l.khai_giang_at ? <span className="rounded bg-green-600 px-1.5 text-[11.5px] font-semibold text-white">Đã khai giảng</span> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function StudentCard({ hs }) {
   if (!hs) {
     return (
@@ -339,6 +361,7 @@ function StudentCard({ hs }) {
             : null} />
         </div>
       </div>
+      {(hs.lop_vao_khoa || hs.lop_id) && <DaVaoKhoa hs={hs} />}
       <div className="mt-3">
         <PhaiThuBox hs={hs} />
         <ChietKhauNote hs={hs} className="mt-2" />
