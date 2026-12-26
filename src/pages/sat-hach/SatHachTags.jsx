@@ -33,8 +33,9 @@ export const PhanThiTag = ({ phanKey, phan }) => {
     if (trangThai === "KHONG_THI") return <span style={{ color: PHAN_STYLE.KHONG_THI.color }}>—</span>;
     const st = TRANG_THAI_PHAN[trangThai];
     const style = PHAN_STYLE[trangThai];
-    const diem = diemText(phanKey, phan);
     const truoc = phan?.dat_truoc;
+    // Bảo lưu: hiện điểm đã đạt ở kỳ trước
+    const diem = diemText(phanKey, trangThai === "BAO_LUU" && truoc ? { ...phan, diem: truoc.diem } : phan);
     const tip = truoc
         ? `Đã đạt ở kỳ ${truoc.ten_ky_sh || truoc.ma_ky_sh} (${formatDate(truoc.ngay_sh)})${truoc.diem != null ? ` — điểm ${diemText(phanKey, truoc)}` : ""}`
         : phan?.diem != null
