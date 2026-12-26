@@ -5,6 +5,7 @@ import { SearchOutlined, ReloadOutlined, EyeOutlined, SendOutlined, RightOutline
 import { FaRegCalendarAlt, FaUsers, FaMoneyBillWave, FaCheckCircle, FaUserCircle, FaRegFileAlt, FaPrint, FaRegClock, FaExclamationCircle } from "react-icons/fa";
 import dayjs from "dayjs";
 import { getNopKeToanTiepSinh, nopKeToanTiepSinh, errMsg } from "../../apis/apiTiepSinh";
+import { useLuongOto, loaiLuong } from "./tiepSinhShared";
 import { HeaderBanner, fmtDate, fmtTien } from "./tiepSinhShared";
 import { bienBanHtml } from "./bienBanNopKt";
 import { inHtml } from "../../util/inAn";
@@ -60,9 +61,10 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
     setDaGui(null);
   }, [open, idsKey]);
 
+  const loai = loaiLuong(useLuongOto()); // màn Tiếp nhận Mô-tô / Ô-tô: chỉ hồ sơ của luồng
   const { data: res, isFetching, refetch } = useQuery({
-    queryKey: ["tiep-sinh-nop-kt", params],
-    queryFn: () => getNopKeToanTiepSinh(params),
+    queryKey: ["tiep-sinh-nop-kt", params, loai],
+    queryFn: () => getNopKeToanTiepSinh({ ...params, loai }),
     enabled: open && !!params,
     staleTime: 0,
   });

@@ -57,7 +57,7 @@ const GplxHoan = lazy(() => import("./pages/orther/GplxHoan"));
 const KeToan = lazy(() => import("./pages/ke-toan/PhongKeToan"));
 const KetQuaSatHach = lazy(() => import("./pages/sat-hach/KetQuaSatHach"));
 const TongQuanTiepSinh = lazy(() => import("./pages/tiep-sinh/TongQuanTiepSinh"));
-const TiepNhanHoSo = lazy(() => import("./pages/tiep-sinh/TiepNhanHoSo"));
+const TiepSinhLuong = lazy(() => import("./pages/tiep-sinh/TiepSinhLuong"));
 const NhapAnhCccd = lazy(() => import("./pages/tiep-sinh/NhapAnhCccd"));
 const XepLopHocVien = lazy(() => import("./pages/xep-lop/XepLopHocVien"));
 const DanhSachLop = lazy(() => import("./pages/xep-lop/DanhSachLop"));
@@ -442,7 +442,7 @@ function App() {
               />
               <Route
                 path="tiep-nhan-ho-so"
-                element={<GuardedRoute path="/tiep-nhan-ho-so" element={<TiepNhanHoSo />} />}
+                element={<GuardedRoute path="/tiep-nhan-ho-so" element={<TiepSinhLuong key="moto" />} />}
               />
               <Route
                 path="nhap-anh-cccd"
@@ -451,7 +451,7 @@ function App() {
               {/* Tiếp nhận ô tô — dùng chung màn với mô tô, chỉ hạng B1 / B2 / C1 */}
               <Route
                 path="tiep-nhan-ho-so-o-to"
-                element={<GuardedRoute path="/tiep-nhan-ho-so-o-to" element={<TiepNhanHoSo key="oto" oto />} />}
+                element={<GuardedRoute path="/tiep-nhan-ho-so-o-to" element={<TiepSinhLuong key="oto" oto />} />}
               />
             </Route>
             <Route path="kiem-tra-hoc-vien" element={<KiemTraPublic />} />

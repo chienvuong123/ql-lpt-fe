@@ -4,24 +4,26 @@ import { Button, Checkbox, DatePicker, Segmented, Dropdown, Empty, Input, Modal,
 import {
   EyeOutlined, MoreOutlined, ClockCircleOutlined, SearchOutlined,
   DownloadOutlined, SyncOutlined, DeleteOutlined, EditOutlined, BellOutlined,
-  FullscreenOutlined, FullscreenExitOutlined, ArrowRightOutlined, UserOutlined, FileSearchOutlined,
-  SettingOutlined, SendOutlined, EyeInvisibleOutlined,
+  FullscreenOutlined, FullscreenExitOutlined, ArrowRightOutlined, RightOutlined, UserOutlined, FileSearchOutlined,
+  SettingOutlined, EyeInvisibleOutlined,
 } from "@ant-design/icons";
 import {
-  FaUsers, FaRegClock, FaExclamationCircle, FaCheckCircle, FaPrint, FaRegCalendarAlt, FaPhoneAlt, FaTrashAlt,
-  FaRegIdCard, FaIdCard, FaUserPlus, FaEnvelope, FaGraduationCap, FaChartBar, FaShieldAlt, FaBolt, FaInfoCircle, FaFolderPlus,
-  FaRegCheckCircle, FaUserTie,
+  FaUsers, FaRegClock, FaExclamationCircle, FaExclamationTriangle, FaPrint, FaRegCalendarAlt, FaTrashAlt,
+  FaIdCard, FaChartBar, FaChartPie, FaBell, FaShieldAlt, FaBolt, FaFolderPlus,
+  FaMotorcycle, FaCar, FaFileUpload, FaCalendarAlt,
 } from "react-icons/fa";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis,
 } from "recharts";
+import { useNavigate } from "react-router-dom";
+import * as XLSX from "xlsx";
 import dayjs from "dayjs";
 import ChonDauMoi from "./ChonDauMoi";
 import {
   getThongKeTiepSinh, getDaXoaTiepSinh, getDanhSachHoSo, getChiTietHoSo, getCauHinhTiepSinh, ghiNhanInHoSo, traBoSungHoSo, moLaiHoSo, xoaHoSo, anHangDoiHoSo, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
-  NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
+  NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
   fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
 } from "./tiepSinhShared";
 import { printForms, mauTheoHang } from "./mauDon";
@@ -30,16 +32,20 @@ import { TiepNhanView } from "./TiepNhanHoSo";
 import OcrCccdModal from "./OcrCccdModal";
 import NopKeToanModal from "./NopKeToanModal";
 import CampusBackdrop from "./CampusBackdrop";
-import { ChietKhauNote } from "./ChietKhau";
+import {
+  MAU, NHOM_HANG, LUONG, so, phanTram, GreenCheckIcon, OverviewStatusPill,
+  Card, KpiCard, LuongPanel, computeLastBadgeOffsets, LastBadge, renderDonutLabel,
+} from "./tongQuanParts";
+import "./tongQuanTiepSinh.css";
 
-const NAVY = "#0f2d6b";
-const TABLE_HEAD = "#16357a";
+const NAVY = MAU.chu;
 const SHORT_DAYS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-// v2: mặc định ẩn "Thời gian duyệt" + "Địa chỉ" -> STT, Mã hồ sơ, Họ tên, Năm sinh, CCCD, Điện thoại, Loại hình, Đầu mối, Hạng, Phải thu, Trạng thái
-const COT_AN_KEY = "tiep-sinh-cot-an-v2";
-const COT_AN_MAC_DINH = ["duyet_at", "dia_chi"];
+// Lưới 4 cột dùng chung cho cả Hàng 4 và Hàng 5 để các mép dọc thẳng hàng tuyệt đối
+const GRID_4COL = "xl:grid-cols-[minmax(0,1.68fr)_minmax(0,1.06fr)_minmax(0,0.93fr)_minmax(0,0.98fr)]";
+// Mặc định hiển thị đúng các cột như thiết kế: STT, Mã hồ sơ, Họ tên, CCCD, Hạng, Thời gian tiếp nhận, Trạng thái
+const COT_AN_KEY = "tiep-sinh-cot-an-v4";
+const COT_AN_MAC_DINH = ["duyet_at", "ngay_sinh", "dien_thoai", "dia_chi", "loai_hinh", "dau_moi", "phai_thu", "nguoi_duyet"];
 const KY_KEY = "tiep-sinh-ky-so-lieu";
-// Kỳ xem số liệu của các thẻ thống kê
 const KY_OPTIONS = [
   { value: 1, label: "1 ngày" },
   { value: 7, label: "7 ngày" },
@@ -75,26 +81,8 @@ function DaXoaModal({ open, ky, onClose }) {
   );
 }
 
-// Nhãn trạng thái: dùng chung 4 loại (Chờ duyệt / Bổ sung / Duyệt / Bỏ học)
-const Pill = ({ row }) => <StatusTag hs={row} />;
-
-// ─── Khung nội dung (nền trắng mờ, không viền tiêu đề) ─────────────────────
-function Card({ title, icon, iconColor = "#1d5fd6", extra, children, className = "", bodyClassName = "px-4 pb-3" }) {
-  return (
-    <div className={`flex flex-col rounded-2xl bg-white/85 shadow-[0_6px_24px_rgba(23,64,140,0.08)] backdrop-blur ${className}`}>
-      {title && (
-        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1.5 pt-3">
-          <div className="flex items-center gap-2.5 text-[16px] font-bold" style={{ color: NAVY }}>
-            <span className="text-lg" style={{ color: iconColor }}>{icon}</span>
-            {title}
-          </div>
-          {extra}
-        </div>
-      )}
-      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
-    </div>
-  );
-}
+// Nhãn trạng thái: dùng chung pill sắc nét theo ảnh mẫu
+const Pill = ({ row }) => <OverviewStatusPill row={row} />;
 
 // Đo chiều cao 1 phần tử (để bảng cuộn bên trong, cả trang vừa 1 màn hình)
 function useHeight() {
@@ -109,50 +97,6 @@ function useHeight() {
   return [setEl, h];
 }
 
-
-// ─── Thẻ thống kê ─────────────────────────────────────
-function StatCard({ icon, value, label, delta, color, from, to, spark, active, onClick }) {
-  const gid = `sp-${color.slice(1)}`;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="relative flex flex-col overflow-hidden rounded-2xl text-left transition hover:-translate-y-0.5"
-      style={{
-        background: `linear-gradient(160deg, ${from} 0%, ${to} 100%)`,
-        boxShadow: active ? `0 0 0 2px ${color}, 0 8px 22px ${color}33` : "0 6px 20px rgba(23,64,140,0.10)",
-      }}
-    >
-      <div className="flex items-start gap-3 px-4 pt-3">
-        <span className="shrink-0 text-[38px] leading-none" style={{ color }}>{icon}</span>
-        <div className="min-w-0 flex-1">
-          <div className="text-[26px] font-extrabold leading-none" style={{ color: NAVY }}>{value}</div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-[13px]">
-            <span className="truncate font-medium text-slate-700">{label}</span>
-            {delta !== null && delta !== undefined && (
-              <span className={`shrink-0 font-semibold ${delta >= 0 ? "text-green-600" : "text-red-500"}`}>
-                {delta >= 0 ? "↗ +" : "↘ "}{delta}
-              </span>
-            )}
-          </div>
-        </div>
-      </div>
-      <div className="mt-0.5 h-7 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={spark} margin={{ top: 6, right: 0, bottom: 0, left: 0 }}>
-            <defs>
-              <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.45} />
-                <stop offset="100%" stopColor={color} stopOpacity={0.05} />
-              </linearGradient>
-            </defs>
-            <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill={`url(#${gid})`} isAnimationActive={false} />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
-    </button>
-  );
-}
 
 // ─── Chuông: chỉ báo hồ sơ MỚI gửi đến kể từ lần xem trước ─────────────
 const BELL_KEY = "tiepSinhBellSeenAt";
@@ -267,36 +211,15 @@ function BellThongBao({ onOpenHoSo }) {
       title={<span className="font-semibold">Hồ sơ mới gửi đến</span>}
       content={content}
     >
-      <button type="button" className="relative text-xl" style={{ color: NAVY }} aria-label="Hồ sơ mới">
-        <BellOutlined />
+      <button type="button" className="relative flex items-center text-[17px] transition hover:opacity-80" style={{ color: NAVY }} aria-label="Hồ sơ mới">
+        <FaBell />
         {moi.length > 0 && !open && (
-          <span className="absolute -right-2 -top-2 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1 text-[11px] font-bold text-white">
+          <span className="absolute -right-2 -top-2 flex h-[16px] min-w-[16px] items-center justify-center rounded-full bg-[#EF4444] px-1 text-[10px] font-bold leading-none text-white shadow-sm">
             {moi.length > 99 ? "99+" : moi.length}
           </span>
         )}
       </button>
     </Popover>
-  );
-}
-
-function LastBadge({ x, y, value, index, last, color, dy, dx = 0 }) {
-  if (index !== last || x == null || y == null) return null;
-  const w = Math.max(30, String(value).length * 9 + 14);
-  const cx = x + (dx < 0 ? dx - w / 2 : dx);
-  return (
-    <g>
-      <rect x={cx - w / 2} y={y + dy} width={w} height={22} rx={7} fill={color} />
-      <text x={cx} y={y + dy + 15} textAnchor="middle" fill="#fff" fontSize={13} fontWeight={700}>{value}</text>
-    </g>
-  );
-}
-
-function InfoLine({ icon, label, value }) {
-  return (
-    <div className="flex items-start gap-3 text-[14px] leading-[22px]">
-      <span className="mt-[3px] w-5 shrink-0 text-[15px]" style={{ color: NAVY }}>{icon}</span>
-      <span className="text-slate-700">{label}: <span className="font-medium text-slate-800">{value || "-"}</span></span>
-    </div>
   );
 }
 
@@ -314,7 +237,7 @@ export default function TongQuanTiepSinh() {
       message.error(errMsg(e, "Thao tác thất bại"));
     }
   };
-  const [soNgay, setSoNgay] = useState(7);
+  const [soNgay, setSoNgay] = useState(30);
   // kỳ số liệu của thẻ thống kê (nhớ theo trình duyệt)
   const [ky, setKyState] = useState(() => {
     try {
@@ -334,7 +257,10 @@ export default function TongQuanTiepSinh() {
   };
   const [daXoaOpen, setDaXoaOpen] = useState(false);
   const [nopKtOpen, setNopKtOpen] = useState(false);
-  const [filters, setFilters] = useState({ tu_ngay: dayjs(), den_ngay: dayjs(), trang_thai: undefined, hang: undefined, dau_moi: undefined, search: "" });
+  const navigate = useNavigate();
+  // luong: lọc cả màn theo Mô-tô / Ô-tô; nhom_hang: A | A1 | B1 | B2 | C1; canh_bao: qua_24h | trung_cccd
+  const [filters, setFilters] = useState({ tu_ngay: dayjs(), den_ngay: dayjs(), trang_thai: undefined, luong: undefined, nhom_hang: undefined, canh_bao: undefined, dau_moi: undefined, search: "" });
+  const [hangDoiOpen, setHangDoiOpen] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [page, setPage] = useState({ page: 1, limit: 10 });
   const [checked, setChecked] = useState([]);
@@ -394,7 +320,10 @@ export default function TongQuanTiepSinh() {
       tu_ngay: filters.tu_ngay?.format("YYYY-MM-DD"),
       den_ngay: filters.den_ngay?.format("YYYY-MM-DD"),
       trang_thai: filters.trang_thai,
-      hang: filters.hang,
+      loai: filters.luong,
+      nhom_hang: filters.nhom_hang,
+      qua_24h: filters.canh_bao === "qua_24h" ? 1 : undefined,
+      trung_cccd: filters.canh_bao === "trung_cccd" ? 1 : undefined,
       dau_moi: filters.dau_moi,
       search: filters.search || undefined,
       ...page,
@@ -473,15 +402,65 @@ export default function TongQuanTiepSinh() {
     setPage((p) => ({ ...p, page: 1 }));
   };
 
-  // Thẻ "Hồ sơ N ngày": lọc danh sách theo đúng kỳ đang xem
-  const locTheoKy = () => {
-    setFilters((f) => ({ ...f, trang_thai: undefined, tu_ngay: dayjs().subtract(ky - 1, "day"), den_ngay: dayjs() }));
-    setPage((p) => ({ ...p, page: 1 }));
-  };
   const resetPage = () => setPage((p) => ({ ...p, page: 1 }));
   const doSearch = () => {
     setFilters((f) => ({ ...f, search: searchText.trim() }));
     resetPage();
+  };
+
+  // Lọc theo khối Mô-tô / Ô-tô, nhóm hạng, cảnh báo (bỏ giới hạn ngày để thấy toàn bộ)
+  const chonLuong = (k) => {
+    setFilters((f) => (f.luong === k
+      ? { ...f, luong: undefined, nhom_hang: undefined }
+      : { ...f, luong: k, nhom_hang: undefined, tu_ngay: null, den_ngay: null }));
+    resetPage();
+  };
+  const chonNhom = (h) => {
+    setFilters((f) => (f.nhom_hang === h
+      ? { ...f, nhom_hang: undefined }
+      : { ...f, nhom_hang: h, luong: NHOM_HANG[h].luong, tu_ngay: null, den_ngay: null }));
+    resetPage();
+  };
+  const chonCanhBao = (c) => {
+    setFilters((f) => ({ ...f, canh_bao: c, trang_thai: undefined, tu_ngay: null, den_ngay: null }));
+    resetPage();
+  };
+  const xemTatCa = () => {
+    setFilters((f) => ({ ...f, trang_thai: undefined, canh_bao: undefined, tu_ngay: null, den_ngay: null }));
+    resetPage();
+  };
+
+  // Thao tác từng hồ sơ (nút ⋯ cuối dòng)
+  const menuDong = (r) => ({
+    items: [
+      { key: "ct", icon: <FileSearchOutlined />, label: "Chi tiết & lịch sử", onClick: () => setDetailId(r.id) },
+      { key: "mo", icon: <EditOutlined />, label: r.khai_giang_at ? "Xem / In" : ["cho_duyet", "can_bo_sung"].includes(r.trang_thai) ? "Mở để duyệt / sửa" : "Mở hồ sơ", onClick: () => openPopup(r.id) },
+      ...(["da_duyet", "da_in"].includes(r.trang_thai) ? [{ key: "in", icon: <FaPrint />, label: "In hồ sơ", onClick: () => inHoSo(r) }] : []),
+      ...(!r.khai_giang_at && !["da_in", "can_bo_sung", "bo_hoc"].includes(r.trang_thai) ? [{ key: "bs", icon: <FaFolderPlus />, label: "Yêu cầu bổ sung", onClick: () => setTraId(r.id) }] : []),
+      ...(r.trang_thai === "can_bo_sung" && !r.khai_giang_at ? [{ key: "lai", icon: <SyncOutlined />, label: "Đã bổ sung → chờ duyệt", onClick: () => act(() => moLaiHoSo(r.id), "Đã chuyển về chờ duyệt") }] : []),
+      ...(r.co_anh ? [{ key: "anh", icon: <DownloadOutlined />, label: `Tải ảnh (${r.ma_ho_so})`, onClick: async () => { try { const d = await getChiTietHoSo(r.id); taiAnhHoSo(d?.data || r); } catch (e) { message.error(errMsg(e)); } } }] : []),
+      ...(r.trang_thai !== "da_in" && !r.khai_giang_at && !r.kt_duyet_at && !r.nop_kt_at ? [{ type: "divider" }, { key: "xoa", danger: true, icon: <DeleteOutlined />, label: "Xoá hồ sơ", onClick: () => xoa(r) }] : []),
+    ],
+  });
+
+  // Báo cáo thống kê: Excel theo ngày + theo hạng
+  const baoCao = () => {
+    const wb = XLSX.utils.book_new();
+    const ngay = (tk?.bieu_do || []).map((d) => ({ Ngày: fmtDate(d.ngay), "Tổng hồ sơ": d.tong, "Mô-tô": d.moto, "Ô-tô": d.oto, "Đã xử lý": d.da_xu_ly, "Đã xoá": d.da_xoa }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ngay), "Theo ngày");
+    const hang = Object.entries(NHOM_HANG).map(([h, n]) => ({
+      "Loại": n.luong === "moto" ? "Mô-tô" : "Ô-tô", Hạng: n.label, "Diễn giải": n.ten,
+      "Tổng hồ sơ": tk?.theo_hang?.[h]?.tong || 0, [`Mới (${ky === 1 ? "hôm nay" : `${ky} ngày`})`]: tk?.theo_hang?.[h]?.moi || 0,
+    }));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hang), "Theo hạng");
+    const t = tk?.the || {};
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+      { "Chỉ tiêu": "Tổng hồ sơ", "Số lượng": t.tong }, { "Chỉ tiêu": "Đã duyệt", "Số lượng": t.tong_da_xu_ly },
+      { "Chỉ tiêu": "Đang chờ duyệt", "Số lượng": t.cho_duyet }, { "Chỉ tiêu": "Cần bổ sung", "Số lượng": t.can_bo_sung },
+      { "Chỉ tiêu": "Đã xoá", "Số lượng": t.tong_da_xoa }, { "Chỉ tiêu": "Chờ duyệt quá 24 giờ", "Số lượng": t.qua_24h },
+      { "Chỉ tiêu": "Hồ sơ trùng CCCD (chưa xử lý)", "Số lượng": t.trung_cccd },
+    ]), "Tổng hợp");
+    XLSX.writeFile(wb, `bao-cao-tiep-sinh-${dayjs().format("YYYYMMDD-HHmm")}.xlsx`);
   };
 
   // Cột bảng (thứ tự theo yêu cầu). xuat: giá trị ghi ra Excel
@@ -489,28 +468,66 @@ export default function TongQuanTiepSinh() {
   const phaiThu = (r) => tinhPhaiThu(r, cauHinh)?.conLai ?? null;
   const nowrap = (v) => <span className="whitespace-nowrap">{v}</span>;
   const COT = [
-    { key: "stt", title: "STT", width: 46, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
+    { key: "stt", title: "STT", width: 42, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
     { key: "duyet_at", title: "Thời gian duyệt", width: 128, render: (v) => nowrap(fmtDateTime(v)), xuat: (r) => fmtDateTime(r.duyet_at) },
-    { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
-    { key: "ho_ten", title: "Họ và tên", width: 160, ellipsis: true, always: true },
+    { key: "ma_ho_so", title: "Mã hồ sơ", width: 126, render: (v) => <span className="font-semibold text-[#0F2557]">{v}</span> },
+    { key: "ho_ten", title: "Họ và tên", width: 132, ellipsis: true, always: true, render: (v) => <span className="font-medium text-[#0F2557]">{v}</span> },
     { key: "ngay_sinh", title: "Năm sinh", width: 92, render: (v) => nowrap(fmtDate(v)), xuat: (r) => fmtDate(r.ngay_sinh) },
-    { key: "cccd", title: "CCCD", width: 128, render: (v, r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{v}<TrungCccdIcon hs={r} /></span> },
+    { key: "cccd", title: "CCCD", width: 116, render: (v, r) => <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums">{v}<TrungCccdIcon hs={r} /></span> },
     { key: "dien_thoai", title: "Điện thoại", width: 104, render: nowrap },
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
-    { key: "hang", title: "Hạng", width: 54, align: "center" },
-    { key: "phai_thu", title: "Phải thu", width: 108, align: "right", render: (_, r) => {
-      const t = tinhPhaiThu(r, cauHinh);
-      return t?.boHoc ? (
-        <div className="whitespace-nowrap leading-tight">0 đ<div className="text-[11px] text-slate-400 line-through">{fmtTien(t.conLaiCu)}</div></div>
-      ) : nowrap(fmtTien(phaiThu(r)));
-    }, xuat: phaiThu },
-    { key: "trang_thai", title: "Trạng thái", width: 120, render: (_, r) => <Pill row={r} />,
+    {
+      key: "hang",
+      title: "Hạng",
+      width: 56,
+      align: "center",
+      render: (v, r) => {
+        const h = /A\.02/.test(r.loai_hinh || "") ? "A" : ({ B: "B2" })[v] || v;
+        const n = NHOM_HANG[h];
+        return n ? (
+          <span
+            className="inline-block min-w-[40px] rounded-md px-1.5 py-[2px] text-[11.5px] font-bold leading-tight"
+            style={{ color: n.chipText, background: n.chipBg }}
+          >
+            {n.label}
+          </span>
+        ) : v;
+      },
+    },
+    {
+      key: "phai_thu",
+      title: "Phải thu",
+      width: 108,
+      align: "right",
+      render: (_, r) => {
+        const t = tinhPhaiThu(r, cauHinh);
+        return t?.boHoc ? (
+          <div className="whitespace-nowrap leading-tight">0 đ<div className="text-[11px] text-slate-400 line-through">{fmtTien(t.conLaiCu)}</div></div>
+        ) : nowrap(fmtTien(phaiThu(r)));
+      },
+      xuat: phaiThu,
+    },
+    {
+      key: "thoi_gian_khai",
+      title: "Thời gian tiếp nhận",
+      width: 136,
+      align: "center",
+      render: (v) => <span className="whitespace-nowrap text-[11.5px] tabular-nums text-slate-600">{v ? dayjs(v).format("DD/MM/YYYY HH:mm:ss") : "—"}</span>,
+      xuat: (r) => fmtDateTime(r.thoi_gian_khai),
+    },
+    {
+      key: "trang_thai",
+      title: "Trạng thái",
+      width: 104,
+      align: "center",
+      render: (_, r) => <Pill row={r} />,
       xuat: (r) => {
         const ct = chiTietTrangThai(r);
         return `${TRANG_THAI_HIEN_THI[trangThaiHienThi(r)].label}${ct ? ` (${ct})` : ""}`;
-      } },
+      },
+    },
     { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
   ];
 
@@ -519,411 +536,681 @@ export default function TongQuanTiepSinh() {
     ...d,
     label: soNgay <= 7 ? SHORT_DAYS[dayjs(d.ngay).day()] : dayjs(d.ngay).format("DD/MM"),
   }));
-  const spark = (key) => chart.map((d) => ({ v: d[key] }));
-  const tyLe = tk?.ty_le || {};
-  const tong = Object.values(tyLe).reduce((a, b) => a + b, 0);
-  // Hồ sơ khai trong kỳ đang chọn (cùng kỳ với các thẻ): đã duyệt gồm cả đã in; duyệt có điều kiện = cần bổ sung
-  const daXuLy = tyLe.da_duyet || 0;
-  const pct = (n) => (tong ? `${((n / tong) * 100).toFixed(1)}%` : "0%");
-  const legend = [
-    { key: "da_duyet", name: "Đã duyệt", value: tyLe.da_duyet || 0, color: "#22b45a" },
-    { key: "can_bo_sung", name: "Cần bổ sung", value: tyLe.can_bo_sung || 0, color: "#f59e0b" },
-    { key: "cho_duyet", name: "Chờ duyệt", value: tyLe.cho_duyet || 0, color: "#2f6fe4" },
-    { key: "khac", name: "Khác (bỏ học)", value: tyLe.khac || 0, color: "#d5dbe4" },
-  ];
-
+  const chartMax = Math.max(4, ...chart.map((d) => Math.max(d.tong || 0, d.oto || 0, d.moto || 0)));
+  const badgeOffsets = computeLastBadgeOffsets(chart[chart.length - 1], chartMax, 138);
   const columns = COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => {
     const col = { ...c, dataIndex: c.key === "stt" || c.key === "phai_thu" ? undefined : c.key };
     delete col.xuat;
     delete col.always;
     return col;
   });
-  const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 36);
+  columns.push({
+    key: "thao_tac",
+    title: "",
+    width: 34,
+    align: "center",
+    fixed: "right",
+    render: (_, r) => (
+      <Dropdown trigger={["click"]} menu={menuDong(r)}>
+        <button
+          type="button"
+          aria-label="Thao tác"
+          onClick={(e) => e.stopPropagation()}
+          className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+        >
+          <MoreOutlined />
+        </button>
+      </Dropdown>
+    ),
+  });
+  const tableWidth = columns.reduce((t, c) => t + (c.width || 96), 30);
+  const theoHang = tk?.theo_hang || {};
+  const kyLabel = ky === 1 ? "hôm nay" : `${ky} ngày`;
+  const tongAll = the.tong || 0;
+  const tongLuong = (k) => LUONG[k].nhom.reduce((t, h) => t + (theoHang[h]?.tong || 0), 0);
+  const coCau = Object.entries(NHOM_HANG).map(([h, n]) => ({ h, ...n, v: theoHang[h]?.tong || 0 }));
+  const maxHang = Math.max(1, ...coCau.map((x) => x.v));
+  const bayNgay = [...(tk?.bieu_do || [])].slice(-7).reverse();
 
   const traRow = rows.find((r) => r.id === traId) || (sel?.id === traId ? sel : null);
 
   return (
-    <div className="relative -m-4 flex h-[calc(100vh-64px)] min-h-[620px] flex-col overflow-hidden px-4 pb-3 pt-2 sm:px-5"
-      style={{ background: "linear-gradient(180deg, #d7e6fa 0%, #e8f0fc 260px, #eef4fd 60%, #f3f7fd 100%)" }}>
-      <CampusBackdrop />
+    <div
+      className="ts-overview relative -m-4 flex h-[calc(100vh-64px)] min-h-[680px] flex-col overflow-x-hidden overflow-y-auto px-3.5 pb-2.5 pt-2 sm:px-4"
+      style={{
+        background:
+          "linear-gradient(180deg, #E2EFFD 0%, #E7F1FD 180px, #EAF2FD 52%, #EDF4FC 100%)",
+      }}
+    >
+      <div className="pointer-events-none opacity-65">
+        <CampusBackdrop />
+      </div>
 
-      <div className="relative flex min-h-0 flex-1 flex-col gap-3">
-        {/* Tiêu đề */}
-        <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <span className="text-[44px] leading-none" style={{ color: "#2f6fe4" }}><FaUsers /></span>
+      <div className="relative flex min-h-0 flex-1 flex-col gap-2.5">
+        {/* ─── Hàng 1: Tiêu đề + 2 nút thao tác + Thanh trạng thái ─── */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex shrink-0 text-[38px] leading-none" style={{ color: "#1A73E8" }}>
+              <FaUsers />
+            </span>
             <div className="min-w-0">
-              <div className="text-[22px] font-extrabold leading-tight" style={{ color: NAVY }}>Hệ thống tiếp nhận hồ sơ học viên</div>
-              <div className="text-[14px] text-slate-700">Nhanh chóng <span className="mx-1.5">•</span> Chính xác <span className="mx-1.5">•</span> Hiệu quả</div>
+              <div className="truncate text-[20px] font-extrabold leading-tight tracking-[-0.015em]" style={{ color: NAVY }}>
+                Tiếp sinh – Tổng quan tiếp nhận hồ sơ
+              </div>
+              <div className="truncate text-[12.5px] font-medium text-[#3B4C6B]">
+                Theo dõi, thống kê và xử lý hồ sơ Mô-tô (A, A1) và Ô-tô (B, B01, C1)
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={() => setOcrOpen(true)}
-              className="flex h-10 items-center gap-2 rounded-xl px-4 text-[14px] font-semibold text-white shadow-[0_6px_16px_rgba(234,88,12,0.30)] transition hover:brightness-110"
-              style={{ background: "linear-gradient(180deg, #fb923c 0%, #ea580c 100%)", color: "#fff" }}>
-              <FaIdCard className="text-lg" /> Nhập từ ảnh CCCD
-            </button>
-            <button type="button" onClick={() => openPopup(null)}
-              className="flex h-10 items-center gap-2 rounded-xl border-2 bg-white px-4 text-[14px] font-semibold transition hover:bg-blue-50"
-              style={{ borderColor: "#2f6fe4", color: "#1d4ed8" }}>
-              <FaUserPlus className="text-lg" /> Tiếp nhận mới
-            </button>
-          </div>
-          <div className="flex items-center gap-5 rounded-xl bg-white/50 px-4 py-2 text-[14px] text-slate-800 backdrop-blur">
-            <span className="flex items-center gap-2 whitespace-nowrap"><FaRegCalendarAlt className="text-lg" style={{ color: NAVY }} /><span className="hidden 2xl:inline">{WEEKDAYS[now.day()]}, </span>{now.format("DD/MM/YYYY")}</span>
-            <span className="flex items-center gap-2 font-semibold tabular-nums"><FaRegClock className="text-lg" style={{ color: NAVY }} />{now.format("HH:mm:ss")}</span>
-            <span className="flex items-center gap-1.5 text-[13px]" title="Trực tuyến"><span className="h-2 w-2 rounded-full bg-green-500" /><span className="hidden 2xl:inline">Trực tuyến</span></span>
-            <BellThongBao onOpenHoSo={openPopup} />
-            <button
-              type="button"
-              className="text-lg"
-              style={{ color: NAVY }}
-              onClick={() => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.())}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="flex items-center gap-3 rounded-[10px] border bg-white/90 px-3 py-[6px] text-[12.5px] text-slate-800 backdrop-blur"
+              style={{ borderColor: "#C8DCF5", boxShadow: "0 2px 8px rgba(11,77,171,0.06)" }}
             >
-              {full ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
-            </button>
+              <span className="flex items-center gap-1.5 whitespace-nowrap font-medium">
+                <FaRegCalendarAlt className="text-[14px]" style={{ color: NAVY }} />
+                {WEEKDAYS[now.day()]}, {now.format("DD/MM/YYYY")}
+              </span>
+              <span className="flex items-center gap-1.5 font-bold tabular-nums" style={{ color: NAVY }}>
+                <FaRegClock className="text-[14px]" style={{ color: NAVY }} />
+                {now.format("HH:mm:ss")}
+              </span>
+              <span className="hidden items-center gap-1.5 font-semibold text-[#15803D] sm:flex" title="Trực tuyến">
+                <span className="h-2 w-2 rounded-full bg-[#16A34A]" />
+                Trực tuyến
+              </span>
+              <BellThongBao onOpenHoSo={openPopup} />
+              <button
+                type="button"
+                className="flex items-center text-[16px] transition hover:opacity-75"
+                style={{ color: NAVY }}
+                aria-label="Toàn màn hình"
+                onClick={() => (document.fullscreenElement ? document.exitFullscreen?.() : document.documentElement.requestFullscreen?.())}
+              >
+                {full ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Thẻ thống kê — chọn kỳ xem số liệu */}
-        <div className="-mb-1.5 -mt-1 flex shrink-0 items-center justify-end gap-2 text-[13px] font-semibold" style={{ color: NAVY }}>
-          Xem số liệu:
-          <Segmented size="small" value={ky} onChange={setKy} options={KY_OPTIONS} />
-        </div>
-        <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-5">
-          <StatCard icon={<FaUsers />} value={the.ky_moi ?? 0} label={ky === 1 ? "Hồ sơ hôm nay" : `Hồ sơ ${ky} ngày`}
-            delta={tk ? the.ky_moi - the.ky_moi_truoc : null}
-            color="#2f6fe4" from="#f3f7ff" to="#d6e5fd" spark={spark("tong")}
-            active={!filters.trang_thai && filters.tu_ngay?.isSame(dayjs().subtract(ky - 1, "day"), "day") && filters.den_ngay?.isSame(dayjs(), "day")}
-            onClick={locTheoKy} />
-          <StatCard icon={<FaRegClock />} value={the.cho_duyet ?? 0} label="Đang chờ duyệt" delta={tk ? the.ky_cho_duyet_moi : null}
-            color="#ef8a16" from="#fff8ee" to="#fde2bf" spark={spark("tong")}
-            active={filters.trang_thai === "cho_duyet"} onClick={() => setStatusFilter("cho_duyet")} />
-          <StatCard icon={<FaExclamationCircle />} value={the.can_bo_sung ?? 0} label="Bổ sung" delta={tk ? the.ky_can_bo_sung_moi : null}
-            color="#ca8a04" from="#fffbeb" to="#fde68a" spark={spark("tong")}
-            active={filters.trang_thai === "can_bo_sung"} onClick={() => setStatusFilter("can_bo_sung")} />
-          <StatCard icon={<FaCheckCircle />} value={the.ky_da_duyet ?? 0} label="Đã duyệt" delta={tk ? the.ky_da_duyet - the.ky_da_duyet_truoc : null}
-            color="#22a84f" from="#f1fcf5" to="#cdf1da" spark={spark("da_xu_ly")}
-            active={filters.trang_thai === "duyet"} onClick={() => setStatusFilter("duyet")} />
-          <StatCard icon={<FaTrashAlt />} value={the.ky_da_xoa ?? 0} label="Đã xoá" delta={tk ? the.ky_da_xoa - the.ky_da_xoa_truoc : null}
-            color="#e11d48" from="#fff1f3" to="#fecdd6" spark={spark("da_xoa")}
-            active={daXoaOpen} onClick={() => setDaXoaOpen(true)} />
+        {/* ─── Hàng 2: 5 thẻ KPI tổng quan ─── */}
+        <div className="grid shrink-0 grid-cols-2 gap-2.5 lg:grid-cols-3 xl:grid-cols-5">
+          <KpiCard
+            dark
+            icon={<FaUsers className="text-[38px]" />}
+            value={so(tongAll)}
+            label="Tổng hồ sơ"
+            color={MAU.chinh}
+            from="#0D5AD1"
+            mid="#1F7BF2"
+            to="#3894FF"
+            active={!filters.trang_thai && !filters.canh_bao && !filters.tu_ngay}
+            onClick={xemTatCa}
+            extra={
+              <Popover
+                trigger="click"
+                placement="bottomRight"
+                title={<span className="text-[12.5px] font-bold" style={{ color: NAVY }}>Số mới trong kỳ</span>}
+                content={
+                  <Segmented
+                    size="small"
+                    className="ts-seg"
+                    value={ky}
+                    onChange={setKy}
+                    options={KY_OPTIONS}
+                  />
+                }
+              >
+                <Tooltip title={`Số mới trong ${kyLabel} — bấm để đổi kỳ`}>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    onClick={(e) => e.stopPropagation()}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="inline-block rounded-lg px-1.5 py-0.5 transition hover:bg-white/15"
+                  >
+                    <span className="block text-[13px] font-bold text-white">▲ +{so(the.ky_moi)}</span>
+                    <span className="block text-[11.5px] font-medium text-white/90">
+                      (+{phanTram(the.ky_moi, Math.max(1, tongAll - (the.ky_moi || 0)))})
+                    </span>
+                  </span>
+                </Tooltip>
+              </Popover>
+            }
+          />
+          <KpiCard
+            icon={<GreenCheckIcon />}
+            value={so(the.tong_da_xu_ly)}
+            label="Đã duyệt"
+            extra={phanTram(the.tong_da_xu_ly, tongAll)}
+            color="#15803D"
+            from="#FFFFFF"
+            mid="#F1FCF5"
+            to="#DCF7E7"
+            border="#B5E8C9"
+            active={filters.trang_thai === "duyet"}
+            onClick={() => setStatusFilter("duyet")}
+          />
+          <KpiCard
+            icon={<FaRegClock className="text-[32px]" />}
+            value={so(the.cho_duyet)}
+            label="Đang chờ duyệt"
+            extra={phanTram(the.cho_duyet, tongAll)}
+            color="#EA7A10"
+            from="#FFFFFF"
+            mid="#FFF9F0"
+            to="#FFEED6"
+            border="#FAD7A7"
+            active={filters.trang_thai === "cho_duyet"}
+            onClick={() => setStatusFilter("cho_duyet")}
+          />
+          <KpiCard
+            icon={<FaExclamationCircle className="text-[34px]" />}
+            value={so(the.can_bo_sung)}
+            label="Cần bổ sung"
+            extra={phanTram(the.can_bo_sung, tongAll)}
+            color="#F5A60A"
+            from="#FFFFFF"
+            mid="#FFFDF0"
+            to="#FFF4C8"
+            border="#FBE394"
+            active={filters.trang_thai === "can_bo_sung"}
+            onClick={() => setStatusFilter("can_bo_sung")}
+          />
+          <KpiCard
+            icon={<FaTrashAlt className="text-[30px]" />}
+            value={so(the.tong_da_xoa)}
+            label="Đã xoá"
+            extra={phanTram(the.tong_da_xoa, tongAll + (the.tong_da_xoa || 0))}
+            color="#E11D48"
+            from="#FFFFFF"
+            mid="#FFF5F6"
+            to="#FDE2E6"
+            border="#F8C5CC"
+            active={daXoaOpen}
+            onClick={() => setDaXoaOpen(true)}
+          />
         </div>
 
-        {/* Biểu đồ + tỷ lệ + hàng đợi */}
-        <div className="grid shrink-0 gap-3 xl:h-[clamp(196px,24vh,290px)] xl:grid-cols-[minmax(0,9fr)_minmax(0,7.5fr)_minmax(0,11fr)]">
+        {/* ─── Hàng 3: Mô-tô (A, A1) & Ô-tô (B, B01, C1) ─── */}
+        <div className="grid shrink-0 gap-2.5 lg:grid-cols-[minmax(0,2.1fr)_minmax(0,2.9fr)]">
+          {["moto", "oto"].map((k) => (
+            <LuongPanel
+              key={k}
+              k={k}
+              theoHang={theoHang}
+              tongAll={tongAll}
+              kyLabel={kyLabel}
+              active={filters.luong === k}
+              nhomChon={filters.nhom_hang}
+              onLuong={chonLuong}
+              onNhom={chonNhom}
+            />
+          ))}
+        </div>
+
+        {/* ─── Hàng 4: Tiến độ · Cơ cấu · Tình hình theo hạng · Cảnh báo ─── */}
+        <div className={`grid shrink-0 auto-rows-[238px] gap-2.5 lg:grid-cols-2 ${GRID_4COL}`}>
           <Card
-            title="Biểu đồ tiến độ tiếp nhận"
+            title="Tiến độ tiếp nhận hồ sơ"
             icon={<FaChartBar />}
+            iconColor="#1D6FEB"
+            bodyClassName="px-2.5 pb-1.5"
             extra={
-              <Select size="small" value={soNgay} onChange={setSoNgay} style={{ width: 125 }}
-                options={[{ value: 7, label: "7 ngày gần đây" }, { value: 14, label: "14 ngày" }, { value: 30, label: "30 ngày" }]} />
+              <Segmented
+                size="small"
+                className="ts-seg"
+                value={soNgay}
+                onChange={setSoNgay}
+                options={[
+                  { value: 7, label: "7 ngày" },
+                  { value: 14, label: "14 ngày" },
+                  { value: 30, label: "30 ngày" },
+                ]}
+              />
             }
-            bodyClassName="px-3 pb-2"
           >
-            <div className="flex justify-center gap-6 text-[13px] text-slate-700">
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#2f6fe4" }} />Tổng hồ sơ</span>
-              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#22b45a" }} />Đã xử lý</span>
+            <div className="flex justify-center gap-4 text-[11.5px] font-medium text-slate-700">
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#1873EB" }} />Tổng hồ sơ</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#16A34A" }} />Mô-tô</span>
+              <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ background: "#8B5CF6" }} />Ô-tô</span>
             </div>
-            <div className="h-[calc(100%-20px)] min-h-[150px]">
+            <div className="h-[calc(100%-18px)]">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chart} margin={{ top: 28, right: 26, left: -20, bottom: 0 }}>
+                <AreaChart data={chart} margin={{ top: 12, right: 44, left: -24, bottom: 2 }}>
                   <defs>
-                    <linearGradient id="g-tong" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#2f6fe4" stopOpacity={0.18} />
-                      <stop offset="100%" stopColor="#2f6fe4" stopOpacity={0} />
+                    <linearGradient id="tsAreaTong" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#1873EB" stopOpacity={0.22} />
+                      <stop offset="100%" stopColor="#1873EB" stopOpacity={0.02} />
                     </linearGradient>
-                    <linearGradient id="g-xl" x1="0" x2="0" y1="0" y2="1">
-                      <stop offset="0%" stopColor="#22b45a" stopOpacity={0.22} />
-                      <stop offset="100%" stopColor="#22b45a" stopOpacity={0.02} />
+                    <linearGradient id="tsAreaOto" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#8B5CF6" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#8B5CF6" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="tsAreaMoto" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#16A34A" stopOpacity={0.18} />
+                      <stop offset="100%" stopColor="#16A34A" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid vertical={false} stroke="#e6ecf5" />
-                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#334155" }} axisLine={false} tickLine={false} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#334155" }} axisLine={false} tickLine={false} domain={[0, (max) => Math.max(4, Math.ceil(max * 1.15))]} />
-                  <RTooltip formatter={(v, n) => [v, n === "tong" ? "Tổng hồ sơ" : "Đã xử lý"]} labelFormatter={(_, p) => (p?.[0] ? fmtDate(p[0].payload.ngay) : "")} />
-                  <Area type="linear" dataKey="tong" stroke="#2f6fe4" strokeWidth={2} fill="url(#g-tong)" dot={{ r: 4, fill: "#2f6fe4", strokeWidth: 0 }} isAnimationActive={false}
-                    label={(p) => <LastBadge {...p} last={chart.length - 1} color="#2f6fe4" dy={-28} />} />
-                  <Area type="linear" dataKey="da_xu_ly" stroke="#22b45a" strokeWidth={2} fill="url(#g-xl)" dot={{ r: 4, fill: "#22b45a", strokeWidth: 0 }} isAnimationActive={false}
-                    label={(p) => <LastBadge {...p} last={chart.length - 1} color="#22b45a" dy={-11} dx={-10} />} />
+                  <CartesianGrid vertical={false} stroke="#E5ECF6" />
+                  <XAxis dataKey="label" tick={{ fontSize: 10.5, fill: "#475569" }} axisLine={false} tickLine={false} minTickGap={10} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 10.5, fill: "#475569" }} axisLine={false} tickLine={false} domain={[0, chartMax]} />
+                  <RTooltip
+                    formatter={(v, n) => [so(v), ({ tong: "Tổng hồ sơ", moto: "Mô-tô", oto: "Ô-tô" })[n] || n]}
+                    labelFormatter={(_, p) => (p?.[0] ? fmtDate(p[0].payload.ngay) : "")}
+                  />
+                  <Area type="linear" dataKey="tong" stroke="#1873EB" strokeWidth={2} fill="url(#tsAreaTong)"
+                    dot={{ r: 2.5, fill: "#1873EB", strokeWidth: 0 }} isAnimationActive={false}
+                    label={(p) => <LastBadge {...p} last={chart.length - 1} color="#1873EB" dyPx={badgeOffsets.tong} />} />
+                  <Area type="linear" dataKey="oto" stroke="#8B5CF6" strokeWidth={2} fill="url(#tsAreaOto)"
+                    dot={{ r: 2.5, fill: "#8B5CF6", strokeWidth: 0 }} isAnimationActive={false}
+                    label={(p) => <LastBadge {...p} last={chart.length - 1} color="#8B5CF6" dyPx={badgeOffsets.oto} />} />
+                  <Area type="linear" dataKey="moto" stroke="#16A34A" strokeWidth={2} fill="url(#tsAreaMoto)"
+                    dot={{ r: 2.5, fill: "#16A34A", strokeWidth: 0 }} isAnimationActive={false}
+                    label={(p) => <LastBadge {...p} last={chart.length - 1} color="#16A34A" dyPx={badgeOffsets.moto} />} />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </Card>
 
-          <Card title={`Tỷ lệ xử lý hồ sơ (${ky === 1 ? "hôm nay" : `${ky} ngày`})`} icon={<FaShieldAlt />}>
-            <div className="flex h-full items-center gap-4">
-              <div className="relative aspect-square h-full max-h-40 min-h-[120px] shrink-0">
+          <Card title="Cơ cấu hồ sơ theo hạng" icon={<FaChartPie />} iconColor="#1D6FEB">
+            <div className="flex h-full items-center gap-2">
+              <div className="relative aspect-square h-full max-h-[156px] min-h-[116px] shrink-0">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie
-                      data={tong ? legend.map((l) => ({ v: l.value })) : [{ v: 1 }]}
-                      dataKey="v" innerRadius="74%" outerRadius="100%" startAngle={90} endAngle={-270} stroke="none" isAnimationActive={false}
+                      data={tongAll ? coCau : [{ v: 1 }]}
+                      dataKey="v"
+                      innerRadius="48%"
+                      outerRadius="98%"
+                      startAngle={90}
+                      endAngle={-270}
+                      stroke="#fff"
+                      strokeWidth={1.5}
+                      labelLine={false}
+                      label={tongAll ? renderDonutLabel : false}
+                      isAnimationActive={false}
                     >
-                      {tong ? legend.map((l) => <Cell key={l.key} fill={l.color} />) : <Cell fill="#dfe5ee" />}
+                      {tongAll ? coCau.map((x) => <Cell key={x.h} fill={x.color} />) : <Cell fill="#dfe5ee" />}
                     </Pie>
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <div className="text-[24px] font-extrabold" style={{ color: NAVY }}>{pct(daXuLy)}</div>
-                  <div className="text-[13px] text-slate-600">Đã xử lý</div>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <div className="text-[19px] font-extrabold leading-none tabular-nums" style={{ color: NAVY }}>{so(tongAll)}</div>
+                  <div className="mt-0.5 text-[11px] font-medium text-slate-600">Hồ sơ</div>
                 </div>
               </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
-                {legend.map((l) => (
-                  <div key={l.key} className="flex items-center justify-between gap-2 whitespace-nowrap text-[14px]">
-                    <span className="flex items-center gap-2 text-slate-700"><span className="h-3 w-3 rounded-full" style={{ background: l.color }} />{l.name}</span>
-                    <span className="font-semibold text-slate-800">{pct(l.value)} <span className="font-normal text-slate-500">({l.value})</span></span>
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                {coCau.map((x) => (
+                  <div key={x.h} className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px]">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ background: x.color }} />
+                    <b className="w-[34px] shrink-0" style={{ color: NAVY }}>{x.label}</b>
+                    <span className="text-slate-400">:</span>
+                    <span className="font-semibold tabular-nums text-slate-800">{so(x.v)}</span>
+                    <span className="tabular-nums text-slate-500">({phanTram(x.v, tongAll)})</span>
                   </div>
                 ))}
               </div>
             </div>
           </Card>
 
-          <div className="flex flex-col overflow-hidden rounded-2xl bg-white/85 shadow-[0_6px_24px_rgba(23,64,140,0.10)] backdrop-blur">
-            <div className="flex shrink-0 items-center justify-between px-4 py-2.5 text-white" style={{ background: `linear-gradient(90deg, #0b2a66, ${TABLE_HEAD})` }}>
-              <span className="flex items-center gap-2.5 text-[16px] font-bold"><FaBolt className="text-amber-400" /> {xemDaAn ? "Hồ sơ đã ẩn khỏi hàng đợi" : "Hàng đợi tiếp nhận"}</span>
-              <span className="flex items-center gap-3">
-                {(xemDaAn || tk?.hang_doi_an?.length > 0) && (
-                  <button type="button" className="flex items-center gap-1.5 rounded-md bg-white/15 px-2 py-0.5 text-[13px] font-medium hover:bg-white/25" onClick={() => setXemDaAn((v) => !v)}>
-                    {xemDaAn ? <><ArrowRightOutlined className="rotate-180" /> Quay lại hàng đợi</> : <><EyeInvisibleOutlined /> Đã ẩn ({tk.hang_doi_an.length})</>}
-                  </button>
-                )}
-                <button type="button" className="flex items-center gap-1.5 text-[13px] font-medium hover:underline" onClick={() => setStatusFilter("cho_duyet")}>
-                  Xem chi tiết <ArrowRightOutlined />
+          <Card title="Tình hình theo hạng" icon={<FaChartBar className="rotate-90" />} iconColor="#1D6FEB">
+            <div className="flex h-full flex-col justify-around gap-1 pb-0.5">
+              {coCau.map((x) => (
+                <button
+                  key={x.h}
+                  type="button"
+                  onClick={() => chonNhom(x.h)}
+                  className="flex items-center gap-2.5 rounded-lg px-1 py-0.5 text-left transition hover:bg-blue-50/70"
+                >
+                  <b className="w-9 shrink-0 text-[13px]" style={{ color: NAVY }}>{x.label}</b>
+                  <span className="h-3.5 flex-1 overflow-hidden rounded-full bg-[#EDF2F7]">
+                    <span
+                      className="block h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${Math.max(x.v ? 4 : 0, (x.v / maxHang) * 100)}%`,
+                        background: `linear-gradient(90deg, ${x.barFrom}, ${x.barTo})`,
+                      }}
+                    />
+                  </span>
+                  <b className="w-11 shrink-0 text-right text-[13px] tabular-nums" style={{ color: NAVY }}>{so(x.v)}</b>
                 </button>
-              </span>
+              ))}
             </div>
-            <div className="min-h-0 flex-1 overflow-auto p-2">
-              {tkLoading && !tk ? (
-                <div className="py-10 text-center"><Spin /></div>
-              ) : !(xemDaAn ? tk?.hang_doi_an : tk?.hang_doi)?.length ? (
-                <Empty description={xemDaAn ? "Không có hồ sơ nào đang ẩn" : "Không có hồ sơ chờ duyệt"} image={Empty.PRESENTED_IMAGE_SIMPLE} className="py-6" />
-              ) : (
-                <div className="flex flex-col">
-                  {(xemDaAn ? tk.hang_doi_an : tk.hang_doi).map((q, i) => (
-                    <div
-                      key={q.id}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => openPopup(q.id)}
-                      onKeyDown={(e) => e.key === "Enter" && openPopup(q.id)}
-                      className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left transition hover:bg-blue-50 ${
-                        i === 0 && !xemDaAn ? "border-2 border-blue-300 bg-blue-50/60 shadow-sm" : "border-b border-slate-100"
-                      }`}
-                    >
-                      <span className="w-6 shrink-0 text-right text-[13px] font-bold tabular-nums" style={{ color: "#2f6fe4" }}>{i + 1}</span>
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-slate-800">{q.ho_ten}</span>
-                      <span className="flex w-[140px] shrink-0 justify-center">
-                        <Tooltip title="Đầu mối tuyển sinh">
-                          <span className="max-w-full truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[12.5px] font-medium text-indigo-700">{q.dau_moi || "TT"}</span>
-                        </Tooltip>
-                      </span>
-                      <Tooltip title={`Khai lúc ${fmtDateTime(q.thoi_gian_khai)}`}>
-                        <span className="flex w-[92px] shrink-0 items-center justify-end gap-1.5 whitespace-nowrap text-[14px] tabular-nums text-slate-700">
-                          <ClockCircleOutlined /> {fmtWait(now.diff(dayjs(q.thoi_gian_khai), "second"))}
-                        </span>
-                      </Tooltip>
-                      <Tooltip title={xemDaAn ? "Hiện lại trong hàng đợi" : "Ẩn khỏi hàng đợi (HV làm thủ tục trước, đến sau)"}>
-                        <button type="button" onClick={(e) => { e.stopPropagation(); anHangDoi(q, !xemDaAn); }}
-                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[14px] text-slate-500 transition hover:border-blue-400 hover:text-blue-600">
-                          {xemDaAn ? <EyeOutlined /> : <EyeInvisibleOutlined />}
-                        </button>
-                      </Tooltip>
-                    </div>
-                  ))}
-                </div>
-              )}
+          </Card>
+
+          <Card title="Cảnh báo & công việc cần xử lý" icon={<FaBell />} iconColor="#0F2557">
+            <div className="flex h-full flex-col justify-between gap-2 pb-1 pt-0.5">
+              {[
+                {
+                  key: "cd",
+                  ic: <FaRegClock />,
+                  color: "#E11D48",
+                  from: "#FDE8EB",
+                  to: "#FFF5F6",
+                  border: "#F9D5DA",
+                  n: the.cho_duyet,
+                  text: "hồ sơ đang chờ duyệt",
+                  onClick: () => setHangDoiOpen(true),
+                },
+                {
+                  key: "bs",
+                  ic: <FaExclamationTriangle />,
+                  color: "#F59E0B",
+                  from: "#FEF2CB",
+                  to: "#FFFBEA",
+                  border: "#F9E29C",
+                  n: the.can_bo_sung,
+                  text: "hồ sơ cần bổ sung",
+                  onClick: () => setStatusFilter("can_bo_sung"),
+                },
+                {
+                  key: "24",
+                  ic: <ClockCircleOutlined />,
+                  color: "#1D6FEB",
+                  from: "#E0EEFF",
+                  to: "#F2F7FF",
+                  border: "#C9DFFC",
+                  n: the.qua_24h,
+                  text: "hồ sơ quá 24 giờ chưa xử lý",
+                  onClick: () => chonCanhBao("qua_24h"),
+                },
+                {
+                  key: "tr",
+                  ic: <FaIdCard />,
+                  color: "#1E3A8A",
+                  from: "#E4EAF5",
+                  to: "#F3F6FB",
+                  border: "#CFD9EA",
+                  n: the.trung_cccd,
+                  text: "hồ sơ trùng CCCD",
+                  onClick: () => chonCanhBao("trung_cccd"),
+                },
+              ].map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={c.onClick}
+                  className="flex flex-1 items-center gap-2.5 rounded-[10px] border px-3 text-left text-[12.5px] transition hover:brightness-[0.97]"
+                  style={{
+                    background: `linear-gradient(90deg, ${c.from} 0%, ${c.to} 100%)`,
+                    borderColor: c.border,
+                    boxShadow: filters.canh_bao && ((c.key === "24" && filters.canh_bao === "qua_24h") || (c.key === "tr" && filters.canh_bao === "trung_cccd")) ? `inset 0 0 0 1.5px ${c.color}` : undefined,
+                  }}
+                >
+                  <span className="flex shrink-0 text-[16px]" style={{ color: c.color }}>{c.ic}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium text-[#1E293B]">
+                    <b className="text-[13.5px] font-extrabold tabular-nums" style={{ color: NAVY }}>{so(c.n)}</b> {c.text}
+                  </span>
+                  <RightOutlined className="shrink-0 text-[11px] font-bold text-[#475569]" />
+                </button>
+              ))}
             </div>
-          </div>
+          </Card>
         </div>
 
-        {/* Danh sách + thông tin nhanh */}
-        <div className="grid min-h-[300px] flex-1 gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <Card title="Danh sách hồ sơ học viên" icon={<FaUsers />} className="min-h-0" bodyClassName="flex flex-col px-4 pb-2">
-            <div className="mb-2 flex shrink-0 flex-nowrap items-center gap-1.5 [&>*]:shrink-0">
-              <DatePicker value={filters.tu_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 178 }}
-                prefix={<span className="whitespace-nowrap text-slate-600"><FaRegCalendarAlt className="mr-1 inline" />Từ ngày</span>}
-                suffixIcon={<ArrowRightOutlined className="text-slate-500" />}
-                onChange={(v) => { setFilters((f) => ({ ...f, tu_ngay: v })); resetPage(); }} />
-              <DatePicker value={filters.den_ngay} format="DD/MM/YYYY" placeholder="dd/mm/yyyy" style={{ width: 186 }}
-                prefix={<span className="whitespace-nowrap text-slate-600"><FaRegCalendarAlt className="mr-1 inline" />Đến ngày</span>}
-                onChange={(v) => { setFilters((f) => ({ ...f, den_ngay: v })); resetPage(); }} />
-              <Select allowClear placeholder="Tất cả trạng thái" style={{ width: 140 }} value={filters.trang_thai}
+        {/* ─── Hàng 5: Danh sách · Thống kê theo ngày · Thao tác nhanh (dùng chung lưới 4 cột với Hàng 4) ─── */}
+        <div className={`grid min-h-[296px] flex-1 gap-2.5 lg:grid-cols-2 ${GRID_4COL}`}>
+          <Card
+            className="min-h-[296px] lg:col-span-2"
+            bodyClassName="flex flex-col px-3.5 pb-2"
+            icon={<FaUsers />}
+            iconColor="#1D6FEB"
+            title={
+              <span className="flex items-center gap-2">
+                <span>Danh sách hồ sơ tiếp nhận gần nhất</span>
+                {filters.luong && (
+                  <span className="rounded-md px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: LUONG[filters.luong].mid }}>
+                    {LUONG[filters.luong].ten}
+                  </span>
+                )}
+              </span>
+            }
+            extra={
+              <div className="flex items-center gap-1.5">
+                {(filters.luong || filters.nhom_hang || filters.canh_bao) && (
+                  <button
+                    type="button"
+                    className="text-[12px] font-semibold text-blue-600 hover:underline"
+                    onClick={() => { setFilters((f) => ({ ...f, luong: undefined, nhom_hang: undefined, canh_bao: undefined })); resetPage(); }}
+                  >
+                    Bỏ lọc ✕
+                  </button>
+                )}
+                <ChonDauMoi
+                  size="small"
+                  className="ts-head-select"
+                  style={{ width: 132 }}
+                  value={filters.dau_moi}
+                  onChange={(v) => { setFilters((f) => ({ ...f, dau_moi: v })); resetPage(); }}
+                />
+                <Popover
+                  trigger="click"
+                  placement="bottomRight"
+                  title="Hiển thị cột"
+                  content={
+                    <div className="flex w-48 flex-col gap-1">
+                      {COT.filter((c) => !c.always).map((c) => (
+                        <Checkbox
+                          key={c.key}
+                          checked={!cotAn.includes(c.key)}
+                          onChange={(e) => setCotAn((a) => (e.target.checked ? a.filter((k) => k !== c.key) : [...a, c.key]))}
+                        >
+                          {c.title}
+                        </Checkbox>
+                      ))}
+                      <Button size="small" type="link" className="!px-0 text-left" disabled={!cotAn.length} onClick={() => setCotAn([])}>
+                        Hiện tất cả
+                      </Button>
+                    </div>
+                  }
+                >
+                  <Tooltip title={`Hiển thị cột${cotAn.length ? ` (đang ẩn ${cotAn.length})` : ""}`}>
+                    <Button size="small" icon={<SettingOutlined />} />
+                  </Tooltip>
+                </Popover>
+              </div>
+            }
+          >
+            <div className="ts-filter-bar mb-2 flex shrink-0 flex-wrap items-center gap-1.5 xl:flex-nowrap">
+              <DatePicker
+                value={filters.tu_ngay}
+                format="DD/MM/YYYY"
+                placeholder="Từ ngày"
+                style={{ width: 116 }}
+                prefix={<FaRegCalendarAlt className="text-[11px] text-slate-500" />}
+                onChange={(v) => { setFilters((f) => ({ ...f, tu_ngay: v })); resetPage(); }}
+              />
+              <DatePicker
+                value={filters.den_ngay}
+                format="DD/MM/YYYY"
+                placeholder="Đến ngày"
+                style={{ width: 116 }}
+                prefix={<FaRegCalendarAlt className="text-[11px] text-slate-500" />}
+                onChange={(v) => { setFilters((f) => ({ ...f, den_ngay: v })); resetPage(); }}
+              />
+              <Select
+                allowClear
+                placeholder="Tất cả hạng"
+                style={{ width: 102 }}
+                value={filters.nhom_hang}
+                onChange={(v) => { setFilters((f) => ({ ...f, nhom_hang: v, luong: v ? NHOM_HANG[v].luong : f.luong })); resetPage(); }}
+                options={Object.entries(NHOM_HANG)
+                  .filter(([, n]) => !filters.luong || n.luong === filters.luong)
+                  .map(([h, n]) => ({ value: h, label: `Hạng ${n.label}` }))}
+              />
+              <Select
+                allowClear
+                placeholder="Trạng thái"
+                style={{ width: 108 }}
+                value={filters.trang_thai}
                 onChange={(v) => { setFilters((f) => ({ ...f, trang_thai: v })); resetPage(); }}
                 options={LOC_TRANG_THAI}
-                labelRender={(o) => ({ da_in: "Duyệt (đã in)", da_duyet: "Duyệt" })[o.value] || o.label} />
-              <Select allowClear placeholder="Tất cả hạng" style={{ width: 112 }} value={filters.hang}
-                onChange={(v) => { setFilters((f) => ({ ...f, hang: v })); resetPage(); }}
-                options={HANG_OPTIONS.map((h) => ({ value: h.value, label: `Hạng ${h.value}` }))} />
-              <ChonDauMoi style={{ width: 150 }} value={filters.dau_moi}
-                onChange={(v) => { setFilters((f) => ({ ...f, dau_moi: v })); resetPage(); }} />
+                labelRender={(o) => ({ da_in: "Duyệt (đã in)", da_duyet: "Duyệt" })[o.value] || o.label}
+              />
               <Input
                 allowClear
-                prefix={<SearchOutlined className="text-slate-400" />}
-                placeholder="Tìm theo tên, CCCD, mã hồ sơ..."
-                className="!min-w-[110px] !shrink flex-1"
+                prefix={<SearchOutlined className="cursor-pointer text-slate-400 hover:text-blue-600" onClick={doSearch} />}
+                placeholder="Tìm mã hồ sơ, họ tên, CCCD..."
+                className="!min-w-[130px] flex-1"
                 value={searchText}
                 onChange={(e) => { setSearchText(e.target.value); if (!e.target.value) setFilters((f) => ({ ...f, search: "" })); }}
                 onPressEnter={doSearch}
               />
-              <Tooltip title="Tìm kiếm">
-                <Button type="primary" icon={<SearchOutlined />} onClick={doSearch} style={{ background: "#1f6ae0" }} />
-              </Tooltip>
-              <Popover
-                trigger="click"
-                placement="bottomRight"
-                title="Hiển thị cột"
-                content={
-                  <div className="flex w-48 flex-col gap-1">
-                    {COT.filter((c) => !c.always).map((c) => (
-                      <Checkbox key={c.key} checked={!cotAn.includes(c.key)}
-                        onChange={(e) => setCotAn((a) => (e.target.checked ? a.filter((k) => k !== c.key) : [...a, c.key]))}>
-                        {c.title}
-                      </Checkbox>
-                    ))}
-                    <Button size="small" type="link" className="!px-0 text-left" disabled={!cotAn.length} onClick={() => setCotAn([])}>Hiện tất cả</Button>
-                  </div>
-                }
-              >
-                <Button icon={<SettingOutlined />}>Cột{cotAn.length ? ` (ẩn ${cotAn.length})` : ""}</Button>
-              </Popover>
-              <Tooltip title={checked.length ? `Gửi ${checked.length} hồ sơ đã tích chọn lên kế toán` : "Gửi dữ liệu học viên đã thu tiền lên kế toán (theo thời gian)"}>
-                <Button icon={<SendOutlined />} onClick={() => setNopKtOpen(true)} className="!border-green-600 !font-semibold !text-green-700">
-                  Nộp KT{checked.length ? ` (${checked.length})` : ""}
-                </Button>
-              </Tooltip>
             </div>
-            <div ref={tableBoxRef} className="relative min-h-0 flex-1">
-            <div className="absolute inset-0">
-            <Table
-              rowKey="id"
-              size="small"
-              columns={columns}
-              dataSource={rows}
-              loading={listLoading}
-              scroll={{ x: tableWidth, y: Math.max(80, tableBoxH - 40 - 42) }}
-              className="[&_.ant-table]:!text-[13px] [&_td]:!px-2 [&_th]:!px-2"
-              rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 36 }}
-              onRow={(r) => ({ onClick: () => setSelectedId(r.id), onDoubleClick: () => openPopup(r.id), className: "cursor-pointer" })}
-              // Kế toán đã duyệt thu -> tô xanh lá cả dòng (đang chọn thì đậm hơn)
-              rowClassName={(r) =>
-                r.kt_duyet_at
-                  ? r.id === selectedId ? "[&>td]:!bg-[#7FCF9C]" : "[&>td]:!bg-[#A8E0BC] hover:[&>td]:!bg-[#95D8AD]"
-                  : r.id === selectedId ? "[&>td]:!bg-blue-50/70" : ""}
-              pagination={{
-                current: page.page,
-                pageSize: page.limit,
-                total: listRes?.pagination?.total || 0,
-                showSizeChanger: true,
-                size: "small",
-                className: "!mb-0 !mt-2",
-                showTotal: (t) => `${t} hồ sơ`,
-                onChange: (p, l) => setPage({ page: l !== page.limit ? 1 : p, limit: l }),
-              }}
-              components={{
-                header: {
-                  cell: (props) => <th {...props} style={{ ...props.style, background: TABLE_HEAD, color: "#fff", fontWeight: 600, borderColor: TABLE_HEAD }} />,
-                },
-              }}
-            />
-            </div>
+            <div ref={tableBoxRef} className="ts-table relative min-h-[210px] flex-1">
+              <div className="absolute inset-0">
+                <Table
+                  rowKey="id"
+                  size="small"
+                  columns={columns}
+                  dataSource={rows}
+                  loading={listLoading}
+                  scroll={{ x: tableWidth, y: Math.max(100, tableBoxH - 36 - 38) }}
+                  rowSelection={{ selectedRowKeys: checked, onChange: setChecked, columnWidth: 30 }}
+                  onRow={(r) => ({ onClick: () => setSelectedId(r.id), onDoubleClick: () => openPopup(r.id), className: "cursor-pointer" })}
+                  rowClassName={(r) =>
+                    r.kt_duyet_at
+                      ? r.id === selectedId ? "[&>td]:!bg-[#7FCF9C]" : "[&>td]:!bg-[#A8E0BC] hover:[&>td]:!bg-[#95D8AD]"
+                      : r.id === selectedId ? "[&>td]:!bg-blue-50/80" : ""}
+                  pagination={{
+                    current: page.page,
+                    pageSize: page.limit,
+                    total: listRes?.pagination?.total || 0,
+                    showSizeChanger: false,
+                    size: "small",
+                    showTotal: (t, [a, b]) => `Hiển thị ${a} – ${b} / ${so(t)} hồ sơ`,
+                    onChange: (p, l) => setPage({ page: l !== page.limit ? 1 : p, limit: l }),
+                  }}
+                />
+              </div>
             </div>
           </Card>
 
-          <div className="flex min-h-0 min-w-0 flex-col gap-3">
-            <Card title="Thông tin nhanh" icon={<FaInfoCircle />} iconColor="#22a84f" className="min-h-0 flex-1" bodyClassName="flex flex-col overflow-hidden px-4 pb-2"
-              extra={sel && (
-                <Dropdown
-                  trigger={["click"]}
-                  menu={{
-                    items: [
-                      { key: "ct", icon: <FileSearchOutlined />, label: "Chi tiết & lịch sử", onClick: () => setDetailId(sel.id) },
-                      { key: "anh", icon: <DownloadOutlined />, label: `Tải ảnh (${sel.ma_ho_so})`, disabled: !sel.anh_chan_dung, onClick: () => taiAnhHoSo(sel) },
-                      ...(sel.trang_thai === "can_bo_sung" && !sel.khai_giang_at ? [{ key: "mo", icon: <SyncOutlined />, label: "Đã bổ sung → chờ duyệt", onClick: () => act(() => moLaiHoSo(sel.id), "Đã chuyển về chờ duyệt") }] : []),
-                      ...(sel.trang_thai !== "da_in" && !sel.khai_giang_at && !sel.kt_duyet_at && !sel.nop_kt_at ? [{ type: "divider" }, { key: "xoa", danger: true, icon: <DeleteOutlined />, label: "Xoá hồ sơ", onClick: () => xoa(sel) }] : []),
-                    ],
-                  }}
-                >
-                  <button type="button" aria-label="Thêm thao tác" className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-slate-50">
-                    <MoreOutlined />
-                  </button>
-                </Dropdown>
-              )}>
-              {!sel ? (
-                <Empty description="Chọn một hồ sơ" image={Empty.PRESENTED_IMAGE_SIMPLE} />
-              ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-                  {/* Phần thông tin cuộn; nút Xem chi tiết / Chỉnh sửa cố định bên dưới */}
-                  <div className="-mr-2 flex min-h-0 flex-1 flex-col gap-2.5 overflow-auto pr-2">
-                  <div className="flex items-center gap-3">
-                    {sel.anh_chan_dung ? (
-                      <img src={sel.anh_chan_dung} alt={sel.ho_ten} className="h-[60px] w-[60px] shrink-0 rounded-full object-cover shadow-md ring-4 ring-blue-50" />
-                    ) : (
-                      <span className="flex h-[60px] w-[60px] shrink-0 items-center justify-center rounded-full bg-blue-50 text-3xl text-blue-300 ring-4 ring-blue-50">
-                        <UserOutlined />
-                      </span>
-                    )}
-                    <div className="min-w-0">
-                      <div className="text-[18px] font-bold leading-snug" style={{ color: NAVY }}>{sel.ho_ten}</div>
-                      <div className="text-[14px] text-slate-600">{sel.ma_ho_so}</div>
-                      <div className="mt-1"><Pill row={sel} /></div>
-                      {sel.khai_giang_at ? <div className="mt-1 text-xs font-semibold text-amber-700">🔒 Đã vào khoá học (khai giảng) — dữ liệu đã khoá</div> : null}
-                      {sel.can_bo_sung_sau && sel.ly_do_bo_sung ? <div className="mt-1 text-xs text-orange-600">Cần bổ sung: {sel.ly_do_bo_sung}</div> : null}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-0">
-                    <InfoLine icon={<FaPhoneAlt />} label="SĐT" value={sel.dien_thoai} />
-                    <InfoLine icon={<FaRegCalendarAlt />} label="Ngày sinh" value={fmtDate(sel.ngay_sinh)} />
-                    <InfoLine icon={<FaRegIdCard />} label="CCCD" value={sel.cccd} />
-                    <InfoLine icon={<FaEnvelope />} label="Địa chỉ" value={sel.dia_chi} />
-                    <InfoLine icon={<FaGraduationCap />} label="Hạng đăng ký" value={sel.loai_hinh || sel.hang} />
-                    <InfoLine icon={<FaRegCheckCircle />} label="Khám SK" value={sel.kham_suc_khoe} />
-                    <InfoLine icon={<FaRegCheckCircle />} label="Phải thu" value={fmtTien(tinhPhaiThu(sel, cauHinh)?.conLai) || "Chưa có giá"} />
-                    <ChietKhauNote hs={sel} className="my-1" />
-                    <InfoLine icon={<FaUserTie />} label="Đầu mối" value={sel.dau_moi} />
-                    <InfoLine icon={<FaRegClock />} label="Thời gian khai" value={fmtDateTime(sel.thoi_gian_khai)} />
-                    <InfoLine icon={<FaRegClock />} label="Thời gian duyệt" value={fmtDateTime(sel.duyet_at)} />
-                  </div>
-                  </div>
-                  <div className="grid shrink-0 grid-cols-2 gap-2">
-                    <Button type="primary" icon={<EyeOutlined />} onClick={() => setDetailId(sel.id)} style={{ background: "#1f6ae0" }}>Xem chi tiết</Button>
-                    <Button icon={<EditOutlined />} onClick={() => openPopup(sel.id)} className="!border-blue-300 !text-blue-600">{sel.khai_giang_at ? "Xem / In" : "Chỉnh sửa"}</Button>
-                  </div>
-                </div>
-              )}
-            </Card>
+          <Card
+            title={
+              <span className="whitespace-nowrap">
+                Thống kê theo ngày{" "}
+                <span className="text-[11.5px] font-medium" style={{ color: MAU.chuPhu }}>
+                  (7 ngày gần nhất)
+                </span>
+              </span>
+            }
+            icon={<FaCalendarAlt />}
+            iconColor="#1D6FEB"
+            className="min-h-0"
+            bodyClassName="flex flex-col px-3 pb-2.5"
+          >
+            <div className="flex-1 overflow-hidden rounded-[10px] border" style={{ borderColor: "#DDE7F5" }}>
+              <table className="h-full w-full border-collapse text-center text-[12.5px]">
+                <thead>
+                  <tr className="text-white">
+                    <th className="py-1.5 font-semibold" style={{ background: "#1557B8" }}>Ngày</th>
+                    <th className="py-1.5 font-semibold" style={{ background: "#1557B8" }}>Tổng</th>
+                    <th className="py-1.5 font-semibold" style={{ background: "#22C55E" }}>Mô-tô</th>
+                    <th className="py-1.5 font-semibold" style={{ background: "#8B5CF6" }}>Ô-tô</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bayNgay.map((d) => (
+                    <tr key={d.ngay} className="border-t border-[#E6EDF7]">
+                      <td className="py-1.5 font-medium tabular-nums text-slate-700">{dayjs(d.ngay).format("DD/MM")}</td>
+                      <td className="py-1.5 font-extrabold tabular-nums" style={{ color: NAVY }}>{so(d.tong)}</td>
+                      <td className="py-1.5 font-bold tabular-nums text-[#15803D]" style={{ background: "#EDFBF2" }}>{so(d.moto)}</td>
+                      <td className="py-1.5 font-bold tabular-nums text-[#6D28D9]" style={{ background: "#F5F0FF" }}>{so(d.oto)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
 
-            <Card title="Thao tác nhanh" icon={<FaRegCheckCircle />} iconColor="#1f6ae0" className="shrink-0" bodyClassName="px-4 pb-3">
-              <div className="grid grid-cols-5 gap-2">
-                {[
-                  { label: "Duyệt hồ sơ", icon: <FaCheckCircle />, color: "#1f6ae0", bg: "#e8f0ff", disabled: !sel || !!sel.khai_giang_at || !["cho_duyet", "can_bo_sung"].includes(sel.trang_thai), onClick: () => openPopup(sel.id) },
-                  { label: "In hồ sơ", icon: <FaPrint />, color: "#7b4fe0", bg: "#f1ebff", disabled: !sel || !["da_duyet", "da_in"].includes(sel.trang_thai), onClick: () => inHoSo(sel) },
-                  { label: "Tiếp nhận hồ sơ mới", icon: <FaUserPlus />, color: "#0e7490", bg: "#e0f7fb", onClick: () => openPopup(null) },
-                  { label: "Nhập từ ảnh CCCD (OCR)", icon: <FaIdCard />, color: "#ea580c", bg: "#fff1e6", onClick: () => setOcrOpen(true) },
-                  { label: "Yêu cầu bổ sung", icon: <FaFolderPlus />, color: "#22a84f", bg: "#e6f8ec", disabled: !sel || !!sel.khai_giang_at || ["da_in", "can_bo_sung", "bo_hoc"].includes(sel.trang_thai), onClick: () => setTraId(sel.id) },
-                ].map((b) => (
-                  <Tooltip key={b.label} title={b.label}>
-                    <button type="button" aria-label={b.label} disabled={b.disabled || busy} onClick={b.onClick}
-                      className="flex h-11 w-full items-center justify-center rounded-xl text-[24px] transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40"
-                      style={{ color: b.color, background: b.bg, fontSize: 26 }}>
-                      {b.icon}
-                    </button>
-                  </Tooltip>
-                ))}
-              </div>
-            </Card>
-          </div>
+          <Card title="Thao tác nhanh" icon={<FaBolt />} iconColor="#1D6FEB" className="min-h-0" bodyClassName="px-3 pb-2.5">
+            <div className="grid h-full min-h-[220px] grid-cols-2 grid-rows-2 gap-2.5">
+              {[
+                {
+                  label: "Tiếp nhận Mô-tô",
+                  sub: "(A, A1)",
+                  icon: <FaMotorcycle />,
+                  color: "#16A34A",
+                  from: "#F0FDF5",
+                  to: "#DCF7E8",
+                  border: "#BCEACD",
+                  onClick: () => navigate("/tiep-nhan-ho-so"),
+                },
+                {
+                  label: "Tiếp nhận Ô-tô",
+                  sub: "(B, B01, C1)",
+                  icon: <FaCar />,
+                  color: "#9333EA",
+                  from: "#F8F5FF",
+                  to: "#EEE5FF",
+                  border: "#D9C6FC",
+                  onClick: () => navigate("/tiep-nhan-ho-so-o-to"),
+                },
+                {
+                  label: "Nhập DS hàng loạt",
+                  sub: "",
+                  icon: <FaFileUpload />,
+                  color: "#1D6FEB",
+                  from: "#F2F7FF",
+                  to: "#E0EDFF",
+                  border: "#BBD7FC",
+                  onClick: () => navigate("/nhap-anh-cccd"),
+                },
+                {
+                  label: "Báo cáo thống kê",
+                  sub: "",
+                  icon: <FaChartBar />,
+                  color: "#EA7A10",
+                  from: "#FFF9F0",
+                  to: "#FFECD2",
+                  border: "#FBD6A6",
+                  onClick: baoCao,
+                },
+              ].map((b) => (
+                <button
+                  key={b.label}
+                  type="button"
+                  onClick={b.onClick}
+                  className="flex min-h-0 flex-col items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-center transition hover:-translate-y-0.5 hover:shadow-sm"
+                  style={{ background: `linear-gradient(135deg, ${b.from} 0%, ${b.to} 100%)`, borderColor: b.border }}
+                >
+                  <span className="text-[28px] leading-none" style={{ color: b.color }}>{b.icon}</span>
+                  <span className="text-[12.5px] font-bold leading-snug" style={{ color: NAVY }}>{b.label}</span>
+                  {b.sub && <span className="text-[11px] font-medium leading-tight text-slate-600">{b.sub}</span>}
+                </button>
+              ))}
+            </div>
+          </Card>
         </div>
 
-        {/* Thanh trạng thái */}
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-white/80 px-5 py-2 text-[13px] text-slate-700 shadow-sm backdrop-blur">
-          <span className="flex items-center gap-1.5"><FaShieldAlt className="text-green-600" /> Hệ thống hoạt động ổn định</span>
+        {/* ─── Hàng 6: Thanh trạng thái chân trang ─── */}
+        <div
+          className="flex shrink-0 flex-wrap items-center gap-x-3.5 gap-y-1 rounded-xl border bg-white/90 px-4 py-1.5 text-[12px] text-slate-700 backdrop-blur"
+          style={{ borderColor: MAU.vien, boxShadow: "0 2px 10px rgba(11,77,171,0.05)" }}
+        >
+          <span className="flex items-center gap-1.5 font-medium text-slate-700">
+            <FaShieldAlt className="text-[13px] text-[#16A34A]" /> Hệ thống hoạt động ổn định
+          </span>
           <span className="text-slate-300">|</span>
-          <span>Tổng: {the.tong ?? 0} hồ sơ</span>
+          <span>Tổng: <b className="tabular-nums" style={{ color: NAVY }}>{so(tongAll)}</b> hồ sơ</span>
           <span className="text-slate-300">|</span>
-          <span>Đã xử lý: {the.tong_da_xu_ly ?? 0} hồ sơ ({the.tong ? ((the.tong_da_xu_ly / the.tong) * 100).toFixed(1) : 0}%)</span>
-          <span className="ml-auto text-[15px] font-semibold italic" style={{ color: NAVY }}>Lập Phương Thành – Vững bước tương lai</span>
+          <span>Mô-tô: <b className="tabular-nums" style={{ color: NAVY }}>{so(tongLuong("moto"))}</b> ({phanTram(tongLuong("moto"), tongAll)})</span>
+          <span className="text-slate-300">|</span>
+          <span>Ô-tô: <b className="tabular-nums" style={{ color: NAVY }}>{so(tongLuong("oto"))}</b> ({phanTram(tongLuong("oto"), tongAll)})</span>
+          <span className="text-slate-300">|</span>
+          <span>Đã duyệt: <b className="tabular-nums" style={{ color: NAVY }}>{so(the.tong_da_xu_ly)}</b> ({phanTram(the.tong_da_xu_ly, tongAll)})</span>
+          <span className="ml-auto flex items-center text-[13.5px] font-bold italic" style={{ color: "#0F2D6B" }}>
+            <span className="ts-footer-stripes" aria-hidden>
+              <span style={{ background: "#1D4ED8" }} />
+              <span style={{ background: "#2563EB" }} />
+              <span style={{ background: "#60A5FA" }} />
+              <span style={{ background: "#93C5FD" }} />
+            </span>
+            Lập Phương Thành – Vững bước tương lai
+          </span>
         </div>
       </div>
 
@@ -951,6 +1238,50 @@ export default function TongQuanTiepSinh() {
       />
       <HoSoDetailModal id={detailId} open={!!detailId} onClose={() => setDetailId(null)} />
       <DaXoaModal open={daXoaOpen} ky={ky} onClose={() => setDaXoaOpen(false)} />
+      {/* Hàng đợi tiếp nhận (hồ sơ chờ duyệt theo thời gian nộp) */}
+      <Modal open={hangDoiOpen} onCancel={() => setHangDoiOpen(false)} footer={null} width={720} destroyOnHidden
+        title={<span className="flex items-center gap-2"><FaBolt className="text-amber-500" /> {xemDaAn ? "Hồ sơ đã ẩn khỏi hàng đợi" : `Hàng đợi tiếp nhận (${so(the.cho_duyet)} hồ sơ chờ duyệt)`}</span>}>
+        <div className="mb-2 flex items-center justify-end gap-3">
+          {(xemDaAn || tk?.hang_doi_an?.length > 0) && (
+            <Button size="small" icon={xemDaAn ? <ArrowRightOutlined className="rotate-180" /> : <EyeInvisibleOutlined />} onClick={() => setXemDaAn((v) => !v)}>
+              {xemDaAn ? "Quay lại hàng đợi" : `Đã ẩn (${tk.hang_doi_an.length})`}
+            </Button>
+          )}
+          <Button size="small" type="link" onClick={() => { setHangDoiOpen(false); setStatusFilter("cho_duyet"); }}>Xem tất cả trong danh sách <ArrowRightOutlined /></Button>
+        </div>
+        <div className="max-h-[60vh] overflow-auto">
+          {tkLoading && !tk ? (
+            <div className="py-10 text-center"><Spin /></div>
+          ) : !(xemDaAn ? tk?.hang_doi_an : tk?.hang_doi)?.length ? (
+            <Empty description={xemDaAn ? "Không có hồ sơ nào đang ẩn" : "Không có hồ sơ chờ duyệt"} image={Empty.PRESENTED_IMAGE_SIMPLE} className="py-6" />
+          ) : (
+            (xemDaAn ? tk.hang_doi_an : tk.hang_doi).map((q, i) => (
+              <div key={q.id} role="button" tabIndex={0}
+                onClick={() => { setHangDoiOpen(false); openPopup(q.id); }}
+                onKeyDown={(e) => e.key === "Enter" && openPopup(q.id)}
+                className={`flex cursor-pointer items-center gap-2 rounded-xl px-3 py-1.5 text-left transition hover:bg-blue-50 ${i === 0 && !xemDaAn ? "border-2 border-blue-300 bg-blue-50/60 shadow-sm" : "border-b border-slate-100"}`}>
+                <span className="w-6 shrink-0 text-right text-[13px] font-bold tabular-nums" style={{ color: "#2f6fe4" }}>{i + 1}</span>
+                <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-slate-800">{q.ho_ten}</span>
+                <span className="w-12 shrink-0 text-center text-[13px] font-semibold text-slate-600">{q.hang || "-"}</span>
+                <span className="flex w-[140px] shrink-0 justify-center">
+                  <span className="max-w-full truncate rounded-full bg-indigo-50 px-2 py-0.5 text-[12.5px] font-medium text-indigo-700">{q.dau_moi || "TT"}</span>
+                </span>
+                <Tooltip title={`Khai lúc ${fmtDateTime(q.thoi_gian_khai)}`}>
+                  <span className="flex w-[92px] shrink-0 items-center justify-end gap-1.5 whitespace-nowrap text-[14px] tabular-nums text-slate-700">
+                    <ClockCircleOutlined /> {fmtWait(now.diff(dayjs(q.thoi_gian_khai), "second"))}
+                  </span>
+                </Tooltip>
+                <Tooltip title={xemDaAn ? "Hiện lại trong hàng đợi" : "Ẩn khỏi hàng đợi (HV làm thủ tục trước, đến sau)"}>
+                  <button type="button" onClick={(e) => { e.stopPropagation(); anHangDoi(q, !xemDaAn); }}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-[14px] text-slate-500 transition hover:border-blue-400 hover:text-blue-600">
+                    {xemDaAn ? <EyeOutlined /> : <EyeInvisibleOutlined />}
+                  </button>
+                </Tooltip>
+              </div>
+            ))
+          )}
+        </div>
+      </Modal>
       <NopKeToanModal open={nopKtOpen} ids={checked} onClose={() => { setNopKtOpen(false); setChecked([]); refresh(); }} />
       <TraBoSungModal
         open={!!traId}

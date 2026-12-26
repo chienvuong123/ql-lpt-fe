@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -15,7 +16,7 @@ import {
 } from "@ant-design/icons";
 import {
   FaUser, FaRegCalendarAlt, FaRegIdCard, FaPhoneAlt, FaHome, FaGraduationCap, FaCar,
-  FaPrint, FaCamera, FaCheck, FaClipboardCheck, FaMoneyBillWave, FaHeartbeat, FaIdCard,
+  FaPrint, FaCamera, FaCheck, FaClipboardCheck, FaMoneyBillWave, FaHeartbeat, FaIdCard, FaSitemap, FaUsers, FaRegCommentDots,
 } from "react-icons/fa";
 import dayjs from "dayjs";
 import {
@@ -65,7 +66,7 @@ function useDauMoi() {
  * Ô "Đầu mối tuyển sinh": gõ để chọn tên chuẩn đã ghi nhớ. Để trống = TT.
  * HV tự ghi tên ngắn ("Hiếu") -> hiện gợi ý tên chuẩn để NV bấm chọn.
  */
-function DauMoiInput({ value, onChange, disabled }) {
+function DauMoiInput({ value, onChange, disabled, anGoiY = false }) {
   const list = useDauMoi();
   // Chỉ lọc theo chữ người dùng đang gõ; mở ô (giá trị cũ) -> hiện đủ danh sách để đổi sang người khác
   const [tim, setTim] = useState(null);
@@ -73,14 +74,14 @@ function DauMoiInput({ value, onChange, disabled }) {
   const options = list
     .filter((d) => !q || boDau(d.ten).includes(q))
     .slice(0, q ? 30 : 200)
-    .map((d) => ({ value: d.ten, label: <span className="flex justify-between gap-2"><span>{d.ten}</span>{d.so_lan ? <span className="text-xs text-slate-400">{d.so_lan} lần</span> : null}</span> }));
+    .map((d) => ({ value: d.ten, label: d.ten }));
   const goiY = goiYDauMoi(value, list);
   return (
     <div>
       <AutoComplete value={value} onChange={onChange} options={options} allowClear={!disabled} disabled={disabled} className="w-full"
         onSearch={setTim} onSelect={() => setTim(null)} onFocus={() => setTim(null)} onBlur={() => setTim(null)}
         listHeight={320} placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
-      {!disabled && goiY.length > 0 && (
+      {!disabled && !anGoiY && goiY.length > 0 && (
         <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-orange-600">
           HV ghi “{value}” — chọn tên chuẩn:
           {goiY.map((t) => (
@@ -91,6 +92,91 @@ function DauMoiInput({ value, onChange, disabled }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+const LOAI_DM = [
+  { v: "LK", label: "LK", icon: <FaUser />, mo_ta: "Từ giáo viên liên kết (ưu tiên)" },
+  { v: "TT", label: "TT", icon: <FaHome />, mo_ta: "Trung tâm (mặc định nếu không có thông tin)" },
+  { v: "CBNV", label: "CBNV", icon: <FaUsers />, mo_ta: "Cán bộ nhân viên — chọn khi NV sửa (chuyển từ LK nếu cần)" },
+];
+
+/**
+ * Thông tin tuyển sinh (luồng ô tô, nằm ở khung "Thông tin học viên"): khoá học, đầu mối LK / TT / CBNV,
+ * giáo viên liên kết / CBNV, ghi chú. Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
+ * Các ô gắn vào form chính (Form.Item ẩn) qua form.setFieldsValue.
+ */
+/** Chọn loại đầu mối LK / TT / CBNV (Form.Item "loai_dau_moi"); chọn TT thì xoá tên đầu mối */
+function LoaiDauMoiInput({ value, onChange, disabled, onTT }) {
+  const loai = value || "TT";
+  return (
+    <div className="grid grid-cols-3 gap-1.5">
+      {LOAI_DM.map((o) => {
+        const on = loai === o.v;
+        return (
+          <Tooltip key={o.v} title={o.mo_ta}>
+            <button type="button" disabled={disabled} onClick={() => { onChange?.(o.v); if (o.v === "TT") onTT?.(); }}
+              className="flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
+              style={on ? { borderColor: BLUE, background: "#EEF4FF", color: BLUE } : { borderColor: "#d7dde8", color: "#334155" }}>
+              <span className="flex h-4 w-4 items-center justify-center rounded-full border-2" style={{ borderColor: on ? BLUE : "#94a3b8" }}>
+                {on && <span className="h-2 w-2 rounded-full" style={{ background: BLUE }} />}
+              </span>
+              {o.icon} {o.label}
+            </button>
+          </Tooltip>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Thông tin tuyển sinh (luồng ô tô, hiển thị ở khung "Thông tin học viên" qua portal): khoá học, đầu mối LK / TT / CBNV,
+ * giáo viên liên kết / CBNV, ghi chú. Các ô là Form.Item thật của form chính (gõ tiếng Việt không bị lỗi).
+ * Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
+ */
+function TuyenSinhCard({ form, hs, khoa }) {
+  const loai = Form.useWatch("loai_dau_moi", form) || "TT";
+  const khaiDm = hs?.dau_moi_khai;
+  const nhan = "mb-1 font-bold text-slate-800";
+  return (
+    <div className="flex shrink-0 flex-col overflow-hidden rounded-2xl border border-blue-100 bg-white text-[14px] shadow-sm">
+      <div className="flex shrink-0 items-center gap-2.5 bg-blue-50/70 px-3 py-1.5">
+        <FaSitemap className="text-[16px]" style={{ color: BLUE }} />
+        <span className="font-extrabold" style={{ color: BLUE_DARK }}>Thông tin tuyển sinh</span>
+      </div>
+      <div className="flex flex-1 flex-col gap-2.5 px-3 py-2.5 [&_.ant-form-item]:!mb-0">
+        {/* khoá học không hiện: giữ giá trị (mặc định theo luồng) để lưu cùng hồ sơ */}
+        <Form.Item name="khoa_hoc" hidden><Input /></Form.Item>
+        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[auto_minmax(0,1fr)]">
+          <div>
+            <div className={`${nhan} flex h-6 items-center`}>Đầu mối tuyển sinh</div>
+            <Form.Item name="loai_dau_moi">
+              <LoaiDauMoiInput disabled={khoa} onTT={() => form.setFieldsValue({ dau_moi: "" })} />
+            </Form.Item>
+          </div>
+          {/* ô tên đầu mối luôn có trong form (ẩn khi TT) để giữ giá trị */}
+          <div className={`min-w-0 ${loai === "TT" ? "hidden" : ""}`}>
+            <div className={`${nhan} flex h-6 items-center gap-x-2 overflow-hidden whitespace-nowrap`} style={{ color: BLUE_DARK }}>
+              <span className="flex items-center gap-1.5"><FaUser style={{ color: BLUE }} /> {loai === "CBNV" ? "Cán bộ nhân viên" : "Giáo viên liên kết"}</span>
+              {khaiDm && <span className="font-normal italic text-slate-500">HV khai: ({khaiDm})</span>}
+            </div>
+            <Form.Item name="dau_moi">
+              <DauMoiInput disabled={khoa} anGoiY />
+            </Form.Item>
+          </div>
+        </div>
+        {loai === "TT" && khaiDm && (
+          <div className="rounded-xl bg-amber-50 px-3 py-1.5 text-amber-700">HV đã khai đầu mối: <b>({khaiDm})</b> — chọn LK nếu đúng là giáo viên liên kết.</div>
+        )}
+        <div>
+          <div className={`${nhan} flex items-center gap-1.5`}><FaRegCommentDots style={{ color: BLUE }} /> Ghi chú</div>
+          <Form.Item name="ghi_chu">
+            <Input.TextArea autoSize={{ minRows: 2, maxRows: 3 }} placeholder="Nhập ghi chú (nếu có)" />
+          </Form.Item>
+        </div>
+      </div>
     </div>
   );
 }
@@ -249,12 +335,12 @@ function StepBar({ step, maxStep, onChange }) {
 }
 
 // ─── Khung thông tin học viên bên trái ─────────────────────────────
-function InfoRow({ icon, label, value, extra }) {
+function InfoRow({ icon, label, value, extra, gon = false }) {
   return (
-    <div className="flex items-start gap-3 py-1.5">
-      <span className="mt-0.5 w-5 shrink-0 text-base" style={{ color: BLUE }}>{icon}</span>
-      <span className="w-28 shrink-0 font-bold text-slate-700">{label}</span>
-      <span className="min-w-0 flex-1 font-semibold text-slate-800">
+    <div className={`flex items-start ${gon ? "gap-2 py-1 text-[14px]" : "gap-3 py-1.5"}`}>
+      <span className={`mt-0.5 shrink-0 ${gon ? "w-4 text-[14px]" : "w-5 text-base"}`} style={{ color: BLUE }}>{icon}</span>
+      <span className={`shrink-0 font-bold text-slate-700 ${gon ? "w-[96px] whitespace-nowrap" : "w-28"}`}>{label}</span>
+      <span className={`min-w-0 flex-1 font-semibold text-slate-800 ${gon ? "truncate" : ""}`}>
         {value || <span className="font-normal italic text-red-400">Chưa có</span>} {extra}
       </span>
     </div>
@@ -302,74 +388,81 @@ function DaVaoKhoa({ hs }) {
   );
 }
 
-function StudentCard({ hs }) {
+function StudentCard({ hs, children }) {
   if (!hs) {
     return (
       <BluePanel title="Thông tin học viên" icon={<FaUser />} className="h-full">
-        <Empty description="Chưa có hồ sơ — nhập thông tin hoặc quét CCCD" className="py-10" />
+        <Empty description="Chưa có hồ sơ — nhập thông tin hoặc quét CCCD" className={children ? "py-4" : "py-10"} />
+        {children}
       </BluePanel>
     );
   }
   const ok = !hs.thieu_truong?.length;
+  // Có khung "Thông tin tuyển sinh" (luồng ô tô) -> thu gọn để cả khung vừa 1 màn, không phải cuộn
+  const gon = !!children;
   const chip = (text) => (
-    <span className="rounded-full bg-blue-50 px-3 py-0.5 text-sm font-semibold" style={{ color: BLUE_DARK }}>{text}</span>
+    <span className={`rounded-full bg-blue-50 font-semibold ${gon ? "whitespace-nowrap px-2 py-0 text-[14px]" : "px-3 py-0.5 text-sm"}`} style={{ color: BLUE_DARK }} title={gon ? text : undefined}>{text}</span>
   );
   return (
     <BluePanel
       title="Thông tin học viên"
       icon={<FaUser />}
       className="h-full"
+      bodyClassName={gon ? "flex flex-col gap-3 p-3 text-[14px]" : "p-4"}
     >
-      <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="relative mx-auto w-40 shrink-0 self-start sm:mx-0">
+      <div className={`flex flex-col sm:flex-row ${gon ? "flex-[1_0_auto] items-stretch gap-4" : "gap-4"}`}>
+        <div className={`relative mx-auto shrink-0 sm:mx-0 ${gon ? "w-[150px] self-center" : "w-40 self-start"}`}>
           {hs.anh_chan_dung ? (
-            <Image src={hs.anh_chan_dung} className="rounded-xl" width={160} style={{ objectFit: "cover", height: 213 }} />
+            <Image src={hs.anh_chan_dung} className="rounded-xl" width={gon ? 150 : 160} style={{ objectFit: "cover", height: gon ? 200 : 213 }} />
           ) : (
-            <div className="flex h-[213px] w-40 flex-col items-center justify-center gap-2 rounded-xl bg-slate-100 text-slate-400">
-              <UserOutlined className="text-5xl" />
+            <div className={`flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-100 text-slate-400 ${gon ? "h-[200px] w-[150px]" : "h-[213px] w-40"}`}>
+              <UserOutlined className={gon ? "text-3xl" : "text-5xl"} />
               <span className="text-xs">Chưa có ảnh</span>
             </div>
           )}
           <div
-            className={`absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold shadow ${
+            className={`absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full font-semibold shadow ${gon ? "px-2 py-0.5 text-[12px]" : "px-2.5 py-1 text-xs"} ${
               ok ? "bg-green-50 text-green-700" : "bg-orange-50 text-orange-600"
             }`}
           >
             {ok ? <CheckCircleFilled /> : <ExclamationCircleFilled />}
-            {ok ? "Thông tin hợp lệ" : `Thiếu ${hs.thieu_truong.length} mục`}
+            {ok ? (gon ? "Hợp lệ" : "Thông tin hợp lệ") : `Thiếu ${hs.thieu_truong.length} mục`}
           </div>
         </div>
-        <div className="min-w-0 flex-1 text-sm">
-          <InfoRow icon={<FaUser />} label="Họ và tên" value={hs.ho_ten} />
-          <InfoRow icon={<FaRegCalendarAlt />} label="Ngày sinh" value={fmtDate(hs.ngay_sinh)}
+        <div className={`min-w-0 flex-1 text-sm ${gon ? "flex flex-col justify-evenly" : ""}`}>
+          <InfoRow gon={gon} icon={<FaUser />} label="Họ và tên" value={hs.ho_ten} />
+          <InfoRow gon={gon} icon={<FaRegCalendarAlt />} label="Ngày sinh" value={fmtDate(hs.ngay_sinh)}
             extra={canhBaoTuoi(hs.ngay_sinh) && <CanhBao text={canhBaoTuoi(hs.ngay_sinh)} />} />
-          <InfoRow icon={<FaRegIdCard />} label="CCCD" value={hs.cccd}
+          <InfoRow gon={gon} icon={<FaRegIdCard />} label="CCCD" value={hs.cccd}
             extra={<>
               {hs.cccd && !kiemTraSo(hs.cccd, "cccd").ok && <CanhBao text={kiemTraSo(hs.cccd, "cccd").msg} />}
               {hs.so_trung_cccd > 0 && <CanhBao text={`Trùng CCCD với ${hs.so_trung_cccd} hồ sơ khác${hs.trung_cccd_ma ? ` (gần nhất: ${hs.trung_cccd_ma})` : ""}`} />}
             </>} />
-          <InfoRow icon={<FaPhoneAlt />} label="SĐT" value={hs.dien_thoai}
+          <InfoRow gon={gon} icon={<FaPhoneAlt />} label="SĐT" value={hs.dien_thoai}
             extra={hs.dien_thoai && !kiemTraSo(hs.dien_thoai, "sdt").ok && <CanhBao text={kiemTraSo(hs.dien_thoai, "sdt").msg} />} />
-          <InfoRow icon={<FaHome />} label="Địa chỉ" value={hs.dia_chi} />
-          <div className="my-1 border-t border-slate-100" />
-          <InfoRow icon={<FaGraduationCap />} label="Khóa học" value={hs.khoa_hoc && chip(hs.khoa_hoc)} />
-          <InfoRow icon={<FaCar />} label="Hạng đăng ký" value={(hs.loai_hinh || hs.hang) && chip(hs.loai_hinh || `Hạng ${hs.hang}`)} />
-          <InfoRow icon={<FaHeartbeat />} label="Khám sức khoẻ" value={hs.kham_suc_khoe && chip(hs.kham_suc_khoe)}
+          <InfoRow gon={gon} icon={<FaHome />} label="Địa chỉ" value={hs.dia_chi} />
+          {!gon && <div className="my-1 border-t border-slate-100" />}
+          {!gon && <InfoRow icon={<FaGraduationCap />} label="Khóa học" value={hs.khoa_hoc && chip(hs.khoa_hoc)} />}
+          <InfoRow gon={gon} icon={<FaCar />} label={gon ? "Hạng" : "Hạng đăng ký"} value={(hs.loai_hinh || hs.hang) && chip(hs.loai_hinh || `Hạng ${hs.hang}`)} />
+          <InfoRow gon={gon} icon={<FaHeartbeat />} label={gon ? "Khám SK" : "Khám sức khoẻ"} value={hs.kham_suc_khoe && chip(hs.kham_suc_khoe)}
             extra={hs.kham_suc_khoe === KHAM_SK_TU_KHAM && (
               <div className="mt-0.5 text-xs font-medium text-slate-600">
                 Ngày khám: {hs.ngay_kham ? <b>{fmtDate(hs.ngay_kham)}</b> : <i className="text-red-400">chưa nhập</i>}
               </div>
             )} />
-          <InfoRow icon={<FaIdCard />} label="Đã có GPLX" value={hs.gplx_hang || hs.gplx_so
+          <InfoRow gon={gon} icon={<FaIdCard />} label={gon ? "GPLX" : "Đã có GPLX"} value={hs.gplx_hang || hs.gplx_so
             ? `Hạng ${hs.gplx_hang || "?"}${hs.gplx_so ? ` · số ${hs.gplx_so}` : ""}${hs.gplx_ngay_cap ? ` · cấp ${fmtDate(hs.gplx_ngay_cap)}` : ""}`
             : null} />
         </div>
       </div>
       {(hs.lop_vao_khoa || hs.lop_id) && <DaVaoKhoa hs={hs} />}
-      <div className="mt-3">
-        <PhaiThuBox hs={hs} />
-        <ChietKhauNote hs={hs} className="mt-2" />
-      </div>
+      {!gon && (
+        <div className="mt-3">
+          <PhaiThuBox hs={hs} />
+          <ChietKhauNote hs={hs} className="mt-2" />
+        </div>
+      )}
+      {children}
     </BluePanel>
   );
 }
@@ -398,14 +491,20 @@ function PhaiThuForm({ form, hs }) {
   const loai_hinh = Form.useWatch("loai_hinh", form);
   const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
   const gplx_hang = Form.useWatch("gplx_hang", form);
-  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
+  const dau_moi = Form.useWatch("dau_moi", form); // giá riêng theo CTV
+  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, dau_moi, thoi_gian_khai: hs?.thoi_gian_khai, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────
+/** Loại đầu mối: đã lưu -> dùng; chưa có -> có tên đầu mối (khác TT) là LK, không thì TT */
+const loaiDauMoi = (hs) => hs?.loai_dau_moi || (hs?.dau_moi && hs.dau_moi !== DAU_MOI_MAC_DINH ? "LK" : "TT");
+
 function toFormValues(hs, oto = false) {
-  if (!hs) return { khoa_hoc: khoaHocTheoLuong(oto), quoc_tich: "Việt Nam" };
+  if (!hs) return { khoa_hoc: khoaHocTheoLuong(oto), quoc_tich: "Việt Nam", loai_dau_moi: "TT" };
   return {
     ...hs,
+    loai_dau_moi: loaiDauMoi(hs),
+    dau_moi: hs.dau_moi === DAU_MOI_MAC_DINH ? "" : hs.dau_moi,
     // hồ sơ cũ chưa có loại hình: hạng A1 chỉ có 1 lựa chọn
     loai_hinh: hs.loai_hinh || (hs.hang === "A1" ? "Hạng A1" : undefined),
     ngay_sinh: hs.ngay_sinh ? dayjs(hs.ngay_sinh) : null,
@@ -419,8 +518,12 @@ function fromFormValues(v) {
   return {
     ...v,
     hang: hangTuLoaiHinh(v.loai_hinh) || undefined,
-    // để trống = TT (trung tâm)
-    dau_moi: String(v.dau_moi || "").trim() || DAU_MOI_MAC_DINH,
+    // để trống / chọn TT = TT (trung tâm); có tên: giữ CBNV nếu NV đã chọn, còn lại là LK
+    ...(() => {
+      const ten = String(v.dau_moi || "").trim();
+      if (!ten || ten === DAU_MOI_MAC_DINH || v.loai_dau_moi === "TT") return { dau_moi: DAU_MOI_MAC_DINH, loai_dau_moi: "TT" };
+      return { dau_moi: ten, loai_dau_moi: v.loai_dau_moi === "CBNV" ? "CBNV" : "LK" };
+    })(),
     ngay_sinh: v.ngay_sinh ? v.ngay_sinh.format("YYYY-MM-DD") : null,
     ngay_cap_cccd: v.ngay_cap_cccd ? v.ngay_cap_cccd.format("YYYY-MM-DD") : null,
     gplx_hang: v.gplx_hang || null,
@@ -850,6 +953,7 @@ export default function TiepNhanHoSo({ oto = false }) {
 export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefill = null }) {
   const qc = useQueryClient();
   const oto = useLuongOto();
+  const [tsEl, setTsEl] = useState(null); // chỗ đặt khung "Thông tin tuyển sinh" ở panel trái (luồng ô tô)
   const id = rawId ? String(rawId) : null;
   const [forms, setForms] = useState([]);
   const [ngayLam, setNgayLam] = useState(null); // ngày làm đơn in trên mẫu (mặc định ngày khai hồ sơ)
@@ -1215,16 +1319,20 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
           <Empty description="Không tìm thấy hồ sơ" className="py-16" />
         ) : (
           <>
-            <div className="grid min-h-0 flex-1 gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:grid-rows-[minmax(0,1fr)]">
-              <StudentCard hs={step === 0 && !hs ? null : hs} />
+            <div className={`grid min-h-0 flex-1 gap-4 xl:grid-rows-[minmax(0,1fr)] ${oto === true && step === 0 ? "xl:grid-cols-[minmax(0,6fr)_minmax(0,6fr)]" : "xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"}`}>
+              <StudentCard hs={step === 0 && !hs ? null : hs}>
+                {oto === true && step === 0 && <div ref={setTsEl} className="flex shrink-0 flex-col gap-3" />}
+              </StudentCard>
               <BluePanel
                 title={stepTitle}
                 icon={stepIcon}
                 className="h-full"
+                // ô tô: cột flex để ô "Số tiền phải thu" bám đáy, thẳng hàng với ô bên khung Thông tin học viên
+                bodyClassName={oto === true && step === 0 ? "flex flex-col p-3" : "p-4"}
                 extra={step === 0 && !inModal && <QueuePicker onPick={openHoSo} />}
               >
                 {step === 0 && (
-                  <div>
+                  <div className={oto === true ? "flex min-h-full flex-1 flex-col" : ""}>
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <Button type="primary" icon={<ScanOutlined />} style={{ background: BLUE }}
                         onClick={() => setScanOpen(true)}>
@@ -1241,7 +1349,9 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                       </div>
                     )}
                     <Form form={form} layout="vertical" requiredMark onValuesChange={() => { chuaLuu.current = true; }}
-                      className="grid grid-cols-1 gap-x-4 sm:grid-cols-2 [&_.ant-form-item]:!mb-3 [&_.ant-form-item-label>label]:!font-bold [&_.ant-form-item-label>label]:!text-slate-800">
+                      className={`grid grid-cols-1 gap-x-4 sm:grid-cols-2 [&_.ant-form-item-label>label]:!font-bold [&_.ant-form-item-label>label]:!text-slate-800 ${oto === true
+                        ? "[&_.ant-form-item]:!mb-2 [&_.ant-form-item-label]:!pb-1"
+                        : "[&_.ant-form-item]:!mb-3"}`}>
                       <Form.Item name="ho_ten" label="Họ và tên" rules={[{ required: true, message: "Nhập họ tên" }]}>
                         <Input placeholder="VD: Phạm Thị Lan Anh" />
                       </Form.Item>
@@ -1276,7 +1386,8 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                       </Form.Item>
                       <KhamSucKhoeFields form={form} khoa={daThuKt} />
                       <div className="grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3">
-                        <Form.Item name="gplx_hang" label="Đã có GPLX ô tô (hạng)" extra="Có GPLX ô tô thì được giảm trừ theo bảng giá">
+                        <Form.Item name="gplx_hang" label={oto === true ? <Tooltip title="Có GPLX ô tô thì được giảm trừ theo bảng giá">Đã có GPLX (hạng)</Tooltip> : "Đã có GPLX ô tô (hạng)"}
+                          extra={oto === true ? undefined : "Có GPLX ô tô thì được giảm trừ theo bảng giá"}>
                           <Select allowClear showSearch options={GPLX_HANG} placeholder="Để trống nếu chưa có" disabled={daThuKt} />
                         </Form.Item>
                         <Form.Item name="gplx_so" label="Số GPLX">
@@ -1286,19 +1397,46 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                           <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" disabled={daThuKt} />
                         </Form.Item>
                       </div>
-                      <div className="sm:col-span-2 mb-3">
+                      {oto !== true && (
+                        <div className="sm:col-span-2 mb-3">
+                          <PhaiThuForm form={form} hs={hs} />
+                        </div>
+                      )}
+                      {oto === true ? (
+                        // Ô tô: khoá học / đầu mối / ghi chú là ô của form này, hiển thị ở khung "Thông tin tuyển sinh" bên trái
+                        tsEl && createPortal(
+                          <>
+                            <TuyenSinhCard form={form} hs={hs} khoa={daThuKt} />
+                            {/* số tiền phải thu tính ngay theo hạng / khám SK đang chọn trên form */}
+                            <div className="shrink-0">
+                              <PhaiThuForm form={form} hs={hs} />
+                              {hs && <ChietKhauNote hs={hs} className="mt-2" />}
+                            </div>
+                          </>,
+                          tsEl,
+                        )
+                      ) : (
+                        <>
+                          <Form.Item name="loai_dau_moi" hidden><Input /></Form.Item>
+                        <>
+                          <Form.Item name="khoa_hoc" label="Khóa học">
+                            <Input />
+                          </Form.Item>
+                          <Form.Item name="dau_moi" label="Đầu mối tuyển sinh" className="!mb-1">
+                            <DauMoiInput disabled={daThuKt} />
+                          </Form.Item>
+                          <Form.Item name="ghi_chu" label="Ghi chú" className="sm:col-span-2">
+                            <Input.TextArea rows={2} />
+                          </Form.Item>
+                        </>
+                        </>
+                      )}
+                    </Form>
+                    {oto === true && (
+                      <div className="mt-auto shrink-0 pt-2">
                         <PhaiThuForm form={form} hs={hs} />
                       </div>
-                      <Form.Item name="khoa_hoc" label="Khóa học">
-                        <Input />
-                      </Form.Item>
-                      <Form.Item name="dau_moi" label="Đầu mối tuyển sinh" className="!mb-1">
-                        <DauMoiInput disabled={daThuKt} />
-                      </Form.Item>
-                      <Form.Item name="ghi_chu" label="Ghi chú" className="sm:col-span-2">
-                        <Input.TextArea rows={2} />
-                      </Form.Item>
-                    </Form>
+                    )}
                   </div>
                 )}
                 {step === 1 && hs && <ChupAnhStep hs={hs} onSaved={setHs} />}
