@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Spin, Tooltip, message } from "antd";
+import { DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Spin, Tooltip, message } from "antd";
 import {
   FaTags, FaPlus, FaPenToSquare, FaTrashCan, FaCircleInfo, FaArrowRight, FaMotorcycle, FaCarSide,
   FaClockRotateLeft, FaTableList, FaCheck, FaUsers, FaMagnifyingGlass,
@@ -63,8 +63,138 @@ function phaiThuHang(ct, hangKey) {
   return bat.reduce((s, k) => s + (so(h[k]) || 0), 0);
 }
 
+// ─── Bảng giá ô tô theo đầu mối (kieu "dau_moi"): hạng × loại TT / LK / CBNV + phí chung TS-HS, TS-SK ───
+const OTO_DONG = [
+  { key: "gia_b2", ma: "B", ten: "B", mo_ta: "Số sàn", bg: "#DCE8F7" },
+  { key: "gia_b1", ma: "B01", ten: "B01", mo_ta: "Số tự động", bg: "#E2EFDA" },
+  { key: "gia_c1", ma: "C1", ten: "C1", mo_ta: "Ô tô tải", bg: "#FFF2CC" },
+];
+const LDM = ["TT", "LK", "CBNV"];
+const TS_BG = "#EAD1DC";
+const TS_DONG = [{ key: "phi_hs", loai: "HS", ma: "TSHS", mo_ta: "Phí hồ sơ" }, { key: "phi_sk", loai: "SK", ma: "TSSK", mo_ta: "Phí sức khoẻ — chỉ thu khi khám theo lịch trung tâm" }];
+const cotHp = (l) => (l === "LK" ? "hoc_phi_lk" : l === "CBNV" ? "hoc_phi_cbnv" : "hoc_phi");
+/** Giá trị form ô tô từ 1 bảng giá (bảng giá cũ chỉ có học phí theo hạng -> chép cho cả TT / LK / CBNV) */
+function giaTriOto(ct) {
+  const moi = ct?.kieu === "dau_moi";
+  const skCu = OTO_DONG.map((d) => ct?.hang?.[d.key]?.phi_sk).find((v) => v !== null && v !== undefined);
+  return {
+    dong: Object.fromEntries(OTO_DONG.map((d) => [d.key, Object.fromEntries(LDM.map((l) => [l, ct?.hang?.[d.key]?.[moi ? cotHp(l) : "hoc_phi"] ?? null]))])),
+    phi_hs: moi ? ct.phi_hs ?? null : ct ? ct.hang?.gia_b2?.phi_khac ?? null : 250000,
+    phi_sk: moi ? ct.phi_sk ?? null : ct ? skCu ?? null : 250000,
+    ghi_chu_dong: { ...(ct?.ghi_chu_dong || {}) },
+    dong_them: (ct?.dong_them || []).map((d) => ({ ...d })),
+  };
+}
+/** Mã tính tiền của dòng thêm: mã hạng + loại tự đặt (vd C1 + KM = C1KM) */
+const maDongThem = (d) => `${OTO_DONG.find((x) => x.key === d?.hang)?.ma || "?"}${String(d?.loai || "").toUpperCase().replace(/[^A-Z0-9]/g, "")}`;
+const bgHang = (k) => OTO_DONG.find((x) => x.key === k)?.bg || "#F1F5F9";
+
+/** 1 dòng thêm (đang sửa): hạng · loại tự đặt · mã tính tiền · học phí · ghi chú + xoá */
+function DongThemSua({ f, remove, o, bd }) {
+  const form = Form.useFormInstance();
+  const d = Form.useWatch(["dong_them", f.name], form) || {};
+  return (
+    <tr style={{ background: bgHang(d.hang) }}>
+      <td className={o} style={bd}>
+        <Form.Item name={[f.name, "hang"]} className="!mb-0">
+          <Select size="small" className="!w-full" options={OTO_DONG.map((x) => ({ value: x.key, label: x.ten }))} />
+        </Form.Item>
+      </td>
+      <td className={o} style={bd}>
+        <Form.Item name={[f.name, "loai"]} className="!mb-0" normalize={(x) => String(x || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 15)}>
+          <Input size="small" placeholder="Loại (vd KM)" className="!text-center" />
+        </Form.Item>
+      </td>
+      <td className={`${o} text-center font-semibold`} style={bd}>{maDongThem(d)}</td>
+      <td className={o} style={{ ...bd, width: 200 }}>
+        <Form.Item name={[f.name, "hoc_phi"]} className="!mb-0"><InputNumber {...MONEY} size="small" placeholder="Chưa có giá" /></Form.Item>
+      </td>
+      <td className={o} style={bd}>
+        <div className="flex items-center gap-1.5">
+          <Form.Item name={[f.name, "ghi_chu"]} className="!mb-0 flex-1"><Input size="small" maxLength={200} /></Form.Item>
+          <Tooltip title="Xoá dòng">
+            <button type="button" aria-label="Xoá dòng" onClick={() => remove(f.name)} className="shrink-0 text-red-500 hover:opacity-70"><FaTrashCan /></button>
+          </Tooltip>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+/** Bảng giá ô tô theo mẫu: HẠNG | LOẠI | Mã tính tiền | HỌC PHÍ | Ghi chú (sua = true: ô nhập trong form) */
+function BangOto({ ct, sua = false }) {
+  const v = sua ? null : giaTriOto(ct);
+  const o = `border px-3 ${sua ? "py-[3px]" : "py-1.5"}`;
+  const bd = { borderColor: "#CBD5E1" };
+  const tien = (x) => (x === null || x === undefined ? <span style={{ color: C.warn }}>Chưa có giá</span> : fmtTien(x));
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-collapse text-[14px]">
+        <thead>
+          <tr style={{ background: "#FFF59D", color: "#111827" }}>
+            {["HẠNG", "LOẠI", "Mã tính tiền", "HỌC PHÍ", "Ghi chú"].map((t) => (
+              <th key={t} className={`${o} text-center font-extrabold`} style={bd}>{t}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {OTO_DONG.map((d) => LDM.map((l) => (
+            <tr key={`${d.key}_${l}`} style={{ background: d.bg }}>
+              <td className={`${o} text-center font-semibold`} style={bd} title={d.mo_ta}>{d.ten}</td>
+              <td className={`${o} text-center`} style={bd}>{l}</td>
+              <td className={`${o} text-center font-semibold`} style={bd}>{d.ma}{l}</td>
+              <td className={`${o} text-right tabular-nums`} style={{ ...bd, width: 200 }}>
+                {sua ? (
+                  <Form.Item name={["dong", d.key, l]} className="!mb-0"><InputNumber {...MONEY} size="small" placeholder="Chưa có giá" /></Form.Item>
+                ) : tien(v.dong[d.key][l])}
+              </td>
+              <td className={o} style={bd}>
+                {sua ? (
+                  <Form.Item name={["ghi_chu_dong", `${d.key}_${l}`]} className="!mb-0"><Input size="small" maxLength={200} /></Form.Item>
+                ) : v.ghi_chu_dong[`${d.key}_${l}`] || ""}
+              </td>
+            </tr>
+          )))}
+          {/* dòng thêm riêng cho đầu mối (CTV / giáo viên liên kết) */}
+          {sua ? (
+            <Form.List name="dong_them">
+              {(fields, { remove }) => fields.map((f) => <DongThemSua key={f.key} f={f} remove={remove} o={o} bd={bd} />)}
+            </Form.List>
+          ) : (v.dong_them || []).map((d) => (
+            <tr key={maDongThem(d)} style={{ background: bgHang(d.hang) }}>
+              <td className={`${o} text-center font-semibold`} style={bd}>{OTO_DONG.find((x) => x.key === d.hang)?.ten}</td>
+              <td className={`${o} text-center`} style={bd}>{d.loai}</td>
+              <td className={`${o} text-center font-semibold`} style={bd}>{maDongThem(d)}</td>
+              <td className={`${o} text-right tabular-nums`} style={{ ...bd, width: 200 }}>{tien(d.hoc_phi)}</td>
+              <td className={o} style={bd}>{d.ghi_chu || ""}</td>
+            </tr>
+          ))}
+          {TS_DONG.map((t) => (
+            <tr key={t.key} style={{ background: TS_BG }}>
+              <td className={`${o} text-center font-semibold`} style={bd}>TS</td>
+              <td className={`${o} text-center`} style={bd} title={t.mo_ta}>{t.loai}</td>
+              <td className={`${o} text-center font-semibold`} style={bd}>{t.ma}</td>
+              <td className={`${o} text-right tabular-nums`} style={{ ...bd, width: 200 }}>
+                {sua ? (
+                  <Form.Item name={t.key} className="!mb-0"><InputNumber {...MONEY} size="small" placeholder="0" /></Form.Item>
+                ) : fmtTien(v[t.key] || 0)}
+              </td>
+              <td className={o} style={bd}>
+                {sua ? (
+                  <Form.Item name={["ghi_chu_dong", t.loai]} className="!mb-0"><Input size="small" maxLength={200} placeholder={t.mo_ta} /></Form.Item>
+                ) : v.ghi_chu_dong[t.loai] || <span style={{ color: C.sub }}>{t.mo_ta}</span>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Bảng hạng × khoản của 1 bảng giá (chỉ xem) */
 function BangKhoan({ ct, loai }) {
+  if (loai === "oto") return <BangOto ct={ct} />;
   const bat = ct?.khoan || [];
   return (
     <div className="overflow-x-auto">
@@ -132,6 +262,7 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
       khoan: ct?.khoan || ["hoc_phi", "phi_sk"],
       hang,
       giam_tru_gplx: ct?.giam_tru_gplx ?? null,
+      ...(loai === "oto" ? giaTriOto(ct) : {}),
       ...(cheDo === "them"
         // mặc định: bảng giá hiện tại kết thúc hôm nay (hoặc ngày kết thúc đã đặt) -> bảng giá mới từ ngày kế tiếp
         ? { ket_thuc_cu: cuoi ? dayjs(cuoi.den_ngay || dayjs().format(ISO)) : undefined, tu_ngay: cuoi ? undefined : dayjs() }
@@ -149,14 +280,22 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
 
   const luu = async () => {
     const v = await form.validateFields();
-    const body = {
-      loai,
-      dau_moi: dauMoi || undefined,
-      khoan: v.khoan,
-      hang: v.hang,
-      ghi_chu: v.ghi_chu || "",
-      den_ngay: v.den_ngay ? v.den_ngay.format(ISO) : null,
-    };
+    const body = loai === "oto"
+      // ô tô: học phí theo hạng × loại đầu mối + phí chung TS-HS / TS-SK
+      ? {
+        loai, kieu: "dau_moi", dau_moi: dauMoi || undefined,
+        dong: v.dong, phi_hs: v.phi_hs ?? null, phi_sk: v.phi_sk ?? null, ghi_chu_dong: v.ghi_chu_dong || {},
+        dong_them: (v.dong_them || []).map((d) => ({ hang: d.hang, loai: d.loai || "", hoc_phi: d.hoc_phi ?? null, ghi_chu: d.ghi_chu || "" })),
+        ghi_chu: v.ghi_chu || "", den_ngay: v.den_ngay ? v.den_ngay.format(ISO) : null,
+      }
+      : {
+        loai,
+        dau_moi: dauMoi || undefined,
+        khoan: v.khoan,
+        hang: v.hang,
+        ghi_chu: v.ghi_chu || "",
+        den_ngay: v.den_ngay ? v.den_ngay.format(ISO) : null,
+      };
     // Phí GPLX bật -> HV có GPLX ô tô không thu Phí GPLX, không còn giảm trừ học phí riêng
     if (loai === "moto") body.giam_tru_gplx = v.khoan.includes("phi_gplx") ? null : v.giam_tru_gplx ?? null;
     if (cheDo === "them") {
@@ -183,6 +322,7 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
   const tieuDe = cheDo === "them" ? `Thêm bảng giá ${ten} mới` : `Sửa bảng giá ${ten} áp dụng từ ${fmtDate(bg?.tu_ngay)}`;
   return (
     <Modal open={open} onCancel={onClose} onOk={luu} confirmLoading={saving} okText="Lưu bảng giá" cancelText="Huỷ" width={1040} destroyOnHidden
+      style={loai === "oto" ? { top: 12 } : undefined} styles={loai === "oto" ? { body: { paddingTop: 0 } } : undefined}
       title={<span style={{ color: C.title }}>{tieuDe}</span>}>
       {cheDo === "sua" && (
         <div className="mb-3 rounded-lg px-3 py-2 text-[13px]" style={{ background: "#FFF1DC", color: C.warn }}>
@@ -192,8 +332,8 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
       )}
       <Form form={form} layout="vertical" requiredMark={false}>
         {/* Thời gian áp dụng */}
-        <div className="mb-4 rounded-xl border p-3" style={{ borderColor: C.border, background: C.soft }}>
-          <div className="mb-2 text-[14px] font-bold" style={{ color: C.title }}>Thời gian áp dụng</div>
+        <div className={`rounded-xl border ${loai === "oto" ? "mb-2 px-3 py-2" : "mb-4 p-3"}`} style={{ borderColor: C.border, background: C.soft }}>
+          <div className={`text-[14px] font-bold ${loai === "oto" ? "mb-1" : "mb-2"}`} style={{ color: C.title }}>Thời gian áp dụng</div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {cheDo === "them" && cuoi && (
               <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-2">
@@ -238,8 +378,29 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
           </div>
         </div>
 
-        {/* Bật / tắt khoản thu */}
         <Form.Item name="khoan" hidden><Input /></Form.Item>
+        {loai === "oto" ? (
+          <>
+            <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <div className="text-[14px] font-bold" style={{ color: C.title }}>
+                Bảng giá ô tô <span className="font-normal" style={{ color: C.sub }}>— học phí theo hạng và loại đầu mối (TT: trung tâm · LK: giáo viên liên kết · CBNV: cán bộ nhân viên)</span>
+              </div>
+              <button type="button" onClick={() => form.setFieldValue("dong_them", [...(form.getFieldValue("dong_them") || []), { hang: "gia_b2", loai: "", hoc_phi: null, ghi_chu: "" }])}
+                className="ml-auto flex h-7 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-semibold transition hover:bg-blue-50"
+                style={{ borderColor: C.primary, color: C.primary }}>
+                <FaPlus /> Thêm dòng
+              </button>
+            </div>
+            <div className="rounded-xl border p-1.5" style={{ borderColor: C.border }}>
+              <BangOto sua />
+            </div>
+            <div className="mt-1 text-[12px]" style={{ color: C.sub }}>
+              Phải thu = Học phí (theo hạng + loại đầu mối của học viên) + TSHS + TSSK (TSSK chỉ thu khi khám theo lịch trung tâm). Học phí để trống = chưa có giá.
+              Dòng thêm = mã tính tiền riêng (hạng + loại tự đặt, vd C1KM): học viên được chọn mã đó ở hồ sơ tính theo giá của dòng.
+            </div>
+          </>
+        ) : (<>
+        {/* Bật / tắt khoản thu */}
         <div className="mb-2 text-[14px] font-bold" style={{ color: C.title }}>
           Các khoản thu <span className="font-normal" style={{ color: C.sub }}>— tích để bật / tắt khoản thu</span>
         </div>
@@ -302,15 +463,16 @@ function BieuGiaForm({ open, loai, cheDo, bg, list, dauMoi = null, mau = null, o
           {loai === "moto" && khoanBat.includes("phi_gplx") && "* Phí GPLX không thu khi học viên đã có GPLX ô tô. "}
           Học phí để trống = hạng đó chưa có giá; các khoản khác để trống = 0 đ.
         </div>
+        </>)}
 
-        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-[280px_1fr]">
+        <div className={`grid grid-cols-1 gap-3 ${loai === "oto" ? "mt-2" : "mt-4 md:grid-cols-[280px_1fr]"}`}>
           {loai === "moto" && !khoanBat.includes("phi_gplx") && (
             <Form.Item name="giam_tru_gplx" label="Giảm trừ học phí khi HV đã có GPLX ô tô" className="!mb-0">
               <InputNumber {...MONEY} placeholder="0" suffix="đ" />
             </Form.Item>
           )}
           <Form.Item name="ghi_chu" label="Ghi chú" className="!mb-0">
-            <Input.TextArea rows={2} maxLength={500} placeholder="VD: Điều chỉnh học phí theo quyết định số ..." />
+            <Input.TextArea autoSize={{ minRows: loai === "oto" ? 1 : 2, maxRows: 3 }} maxLength={500} placeholder="VD: Điều chỉnh học phí theo quyết định số ..." />
           </Form.Item>
         </div>
       </Form>
@@ -414,7 +576,9 @@ function BoBangGia({ loai, dauMoi = null, xem, mau = null }) {
             <div className="mb-3 flex items-start gap-2 text-[13px]" style={{ color: C.sub }}>
               <FaCircleInfo className="mt-0.5 shrink-0" />
               <span>
-                <b style={{ color: C.text }}>Phải thu = Học phí + Phí SK + Phí SH + Phí GPLX + Phí khác</b> (chỉ các khoản đang bật), theo bảng giá có hiệu lực vào <b>ngày học viên khai hồ sơ</b>.
+                {loai === "oto"
+                  ? <><b style={{ color: C.text }}>Phải thu = Học phí (theo hạng + loại đầu mối TT / LK / CBNV) + TSHS + TSSK</b> (TSSK chỉ thu khi khám theo lịch trung tâm)</>
+                  : <><b style={{ color: C.text }}>Phải thu = Học phí + Phí SK + Phí SH + Phí GPLX + Phí khác</b> (chỉ các khoản đang bật)</>}, theo bảng giá có hiệu lực vào <b>ngày học viên khai hồ sơ</b>.
                 Thêm bảng giá mới: chọn ngày kết thúc bảng giá hiện tại, bảng giá mới tự áp dụng từ ngày kế tiếp.
               </span>
             </div>
@@ -444,7 +608,7 @@ function BoBangGia({ loai, dauMoi = null, xem, mau = null }) {
                       )}
                     </div>
                     <BangKhoan ct={b.chi_tiet} loai={loai} />
-                    {(loai === "moto" || b.chi_tiet?.khoan?.includes("phi_sk")) && (
+                    {loai === "moto" && (
                       <div className="flex flex-wrap gap-x-6 border-t px-4 py-2 text-[13px]" style={{ borderColor: C.border, color: C.text }}>
                         {loai === "moto" && (b.chi_tiet?.khoan?.includes("phi_gplx")
                           ? <span>Phí GPLX <b>không thu</b> khi HV đã có GPLX ô tô</span>
@@ -466,10 +630,11 @@ const boDau = (v) => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g
 const TIM = "#7C3AED";
 
 /** Tab Giá CTV: chọn CTV bên trái — bên phải là bảng giá mô tô / ô tô riêng của CTV, cùng kiểu bảng giá chung */
-function GiaCtv({ xem, ctvCoGia, giaChung }) {
+function GiaCtv({ xem, ctvCoGia, giaChung, chiLoai = null }) {
   const [tim, setTim] = useState("");
   const [chon, setChon] = useState(null);
-  const [loai, setLoai] = useState("moto");
+  const [loaiChon, setLoai] = useState("moto");
+  const loai = chiLoai || loaiChon;
   const { data: dsRes, isLoading } = useQuery({ queryKey: ["xl-dau-moi"], queryFn: getXlDauMoi, staleTime: 0 });
   const ds = useMemo(() => {
     const t = boDau(tim);
@@ -519,7 +684,7 @@ function GiaCtv({ xem, ctvCoGia, giaChung }) {
         <div className="min-w-0">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span className="mr-2 text-[19px] font-bold" style={{ color: C.title }}>Bảng giá CTV — {dangChon}</span>
-            {Object.entries(LOAI).map(([k, o]) => {
+            {Object.entries(LOAI).filter(([k]) => !chiLoai || k === chiLoai).map(([k, o]) => {
               const on = loai === k;
               return (
                 <button key={k} type="button" onClick={() => setLoai(k)}
@@ -539,8 +704,10 @@ function GiaCtv({ xem, ctvCoGia, giaChung }) {
 }
 
 /** Cài đặt giá — chỉ Phòng Kế toán: bảng giá theo thời gian áp dụng (chung + riêng từng CTV), mỗi hạng gồm các khoản thu bật / tắt được */
-export default function BangGiaModal({ open, onClose }) {
-  const [loai, setLoai] = useState("moto"); // moto | oto | ctv
+/** chiLoai = moto | oto: mở từ màn Kế toán Mô-tô / Ô-tô -> chỉ hiện bảng giá của loại xe đó (+ Giá CTV của loại đó) */
+export default function BangGiaModal({ open, onClose, chiLoai = null }) {
+  const [loaiChon, setLoai] = useState(chiLoai || "moto"); // moto | oto | ctv
+  const loai = chiLoai && loaiChon !== "ctv" ? chiLoai : loaiChon;
   const [xem, setXem] = useState("bang"); // bang | lich_su
   const { data: res } = useQuery({ queryKey: ["ke-toan-bang-gia", ""], queryFn: () => getBangGia(), enabled: open });
   const tatCa = useMemo(() => res?.data?.data || [], [res]);
@@ -551,7 +718,7 @@ export default function BangGiaModal({ open, onClose }) {
     <Modal open={open} onCancel={onClose} footer={null} width="min(1640px, 97vw)" centered destroyOnHidden
       title={<span className="flex items-center gap-2" style={{ color: C.title }}><FaTags style={{ color: C.primary }} /> Cài đặt giá — bảng giá theo thời gian áp dụng</span>}>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        {Object.entries(LOAI).map(([k, o]) => {
+        {Object.entries(LOAI).filter(([k]) => !chiLoai || k === chiLoai).map(([k, o]) => {
           const on = loai === k;
           const n = tatCa.filter((b) => (b.loai || "moto") === k).length;
           return (
@@ -563,12 +730,12 @@ export default function BangGiaModal({ open, onClose }) {
             </button>
           );
         })}
-        <button type="button" onClick={() => setLoai("ctv")}
+        {chiLoai !== "oto" && <button type="button" onClick={() => setLoai("ctv")}
           className="flex h-11 items-center gap-2 rounded-xl border-2 px-5 text-[15px] font-bold transition"
           style={loai === "ctv" ? { background: TIM, borderColor: TIM, color: "#fff", boxShadow: `0 6px 16px ${TIM}44` } : { background: "#fff", borderColor: C.border, color: C.title }}>
           <span className="text-[18px]"><FaUsers /></span> Giá CTV
           <span className="rounded-full px-2 text-[12px]" style={loai === "ctv" ? { background: "rgba(255,255,255,0.25)" } : { background: "#F3EDFF", color: TIM }}>{soCtv}</span>
-        </button>
+        </button>}
         <div className="ml-auto flex rounded-xl border p-1" style={{ borderColor: C.border }}>
           {[{ k: "bang", label: "Bảng giá", icon: <FaTableList /> }, { k: "lich_su", label: "Lịch sử thay đổi", icon: <FaClockRotateLeft /> }].map((t) => (
             <button key={t.k} type="button" onClick={() => setXem(t.k)} aria-pressed={xem === t.k}
@@ -579,7 +746,7 @@ export default function BangGiaModal({ open, onClose }) {
           ))}
         </div>
       </div>
-      {loai === "ctv" ? <GiaCtv xem={xem} ctvCoGia={ctvCoGia} giaChung={tatCa} /> : <BoBangGia key={loai} loai={loai} xem={xem} />}
+      {loai === "ctv" ? <GiaCtv xem={xem} ctvCoGia={ctvCoGia} giaChung={tatCa} chiLoai={chiLoai} /> : <BoBangGia key={loai} loai={loai} xem={xem} />}
     </Modal>
   );
 }

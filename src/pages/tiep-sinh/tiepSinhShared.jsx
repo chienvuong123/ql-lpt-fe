@@ -121,13 +121,41 @@ function chiTietBangGia(b = {}) {
   return { khoan: ["hoc_phi", "phi_sk"], hang, giam_tru_gplx: soTien(b.giam_tru_gplx) };
 }
 
+/** Loại đầu mối của hồ sơ: đã lưu -> dùng; chưa -> có tên đầu mối (khác TT) là LK, không thì TT */
+export const loaiDauMoiHoSo = (hs) => {
+  const v = String(hs?.loai_dau_moi || "").toUpperCase();
+  if (["TT", "LK", "CBNV"].includes(v)) return v;
+  return hs?.dau_moi && String(hs.dau_moi).trim() !== DAU_MOI_MAC_DINH ? "LK" : "TT";
+};
+const MA_HANG_OTO = { gia_b2: "B", gia_b1: "B01", gia_c1: "C1" };
+/** Mã tính tiền của dòng thêm trong bảng giá ô tô (hạng + loại tự đặt, vd C1KM) */
+export const maDongThemOto = (d) => `${MA_HANG_OTO[d?.hang] || ""}${d?.loai || ""}`;
+/** Học phí ô tô: mã tính tiền riêng của hồ sơ khớp dòng thêm -> giá dòng đó; không thì theo loại đầu mối TT / LK / CBNV */
+function hocPhiOto(ct, key, hs) {
+  const ma = String(hs?.ma_tinh_tien || "").toUpperCase();
+  if (ma) {
+    const rieng = (ct.dong_them || []).find((d) => d.hang === key && maDongThemOto(d) === ma);
+    if (rieng) return rieng.hoc_phi;
+  }
+  return ct.hang?.[key]?.[cotHocPhiDauMoi(loaiDauMoiHoSo(hs))];
+}
+/** Mã tính tiền tự động của hồ sơ ô tô (hạng + TT / LK / CBNV), vd C1LK */
+export const maTuDongOto = (loaiHinh, hs) => {
+  const key = LOAI_HINH_OPTIONS.find((o) => o.value === loaiHinh)?.giaKey;
+  return MA_HANG_OTO[key] ? `${MA_HANG_OTO[key]}${loaiDauMoiHoSo(hs)}` : null;
+};
+export const cotHocPhiDauMoi = (ldm) => (ldm === "LK" ? "hoc_phi_lk" : ldm === "CBNV" ? "hoc_phi_cbnv" : "hoc_phi");
+
 function tinhPhaiThuGoc(hs, rawCfg) {
   const ct = chiTietBangGia(giaHoSo(rawCfg, hs));
   const meta = loaiHinhMeta(hs.loai_hinh);
   const h = meta && ct ? ct.hang?.[meta.giaKey] || {} : null;
   const bat = (k) => !!ct?.khoan?.includes(k);
+  // Bảng giá ô tô theo đầu mối: học phí theo loại đầu mối TT / LK / CBNV của học viên
+  // + dòng thêm riêng cho đầu mối (khớp hạng + tên đầu mối của HV, không phải TT) -> giá dòng đó
+  const hocPhiHang = ct?.kieu === "dau_moi" ? hocPhiOto(ct, meta?.giaKey, hs) : h?.hoc_phi;
   // Học phí: tắt -> 0; bật mà hạng chưa có giá / chưa có biểu giá -> null (chưa có giá)
-  const giaGoc = !h ? null : bat("hoc_phi") ? soTien(h.hoc_phi) : 0;
+  const giaGoc = !h ? null : bat("hoc_phi") ? soTien(hocPhiHang) : 0;
   // HV mô tô đã có GPLX ô tô -> giảm trừ học phí theo bảng giá (không áp dụng khi học ô tô)
   // Bảng giá có khoản Phí GPLX -> HV đã có GPLX ô tô không thu Phí GPLX; bảng giá cũ -> giảm trừ vào học phí
   const coGplxOto = !!hs.gplx_hang && !meta?.oto;
@@ -148,11 +176,17 @@ function tinhPhaiThuGoc(hs, rawCfg) {
   const chietKhau = Number(hs.chiet_khau) || 0;
   const conLai = (tong) => (tong === null ? null : tong - duocChuyen - chietKhau);
   const khoan = { phiKham, phiSh, phiGplx, phiKhac, mienPhiGplx: mienPhiGplx && soTien(h?.phi_gplx) ? soTien(h?.phi_gplx) : 0 };
-  if (nhapTay !== null) return { tong: nhapTay, hocPhi, ...khoan, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
-  const thieuGia = hocPhi === null;
-  const tong = thieuGia ? null : hocPhi + phiKham + phiThem;
+  if (nhapTay !== null) return { tong: nhapTay, tongKt: nhapTay, hocPhi, ...khoan, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
+  // Ô tô (bảng giá theo mã): tiếp sinh chỉ thu TSHS (+ TSSK khi khám theo lịch TT);
+  // học phí theo mã hạng + loại TT / LK / CBNV do Kế toán thu -> hocPhiKt, tổng đầy đủ cho kế toán = tongKt
+  const otoMa = ct?.kieu === "dau_moi";
+  const tongKt = hocPhi === null ? null : hocPhi + phiKham + phiThem;
+  const thieuGia = otoMa ? false : hocPhi === null;
+  const tong = otoMa ? phiKham + phiThem : tongKt;
   return {
-    tong, hocPhi, ...khoan, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
+    tong, tongKt, hocPhi: otoMa ? 0 : hocPhi, ...khoan, thieuGia, duocChuyen, chietKhau, conLai: conLai(tong),
+    ...(otoMa ? { hocPhiKt: hocPhi, maTinhTien: hs.ma_tinh_tien || maTuDongOto(hs.loai_hinh, hs) } : {}),
+    coBangGia: !!ct, // có bảng giá nhưng hạng của HV chưa có giá -> báo khác với chưa cài bảng giá
     giamTru: giaGoc === null ? 0 : giaGoc - hocPhi,
     chuaCaiGiamTru: coGiamTru && !soTien(ct?.giam_tru_gplx),
   };

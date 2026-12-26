@@ -88,7 +88,7 @@ function ChuyenHocPhiModal({ hs, open, onClose, onDone }) {
   const [soTien, setSoTien] = useState(null);
   const [ghiChu, setGhiChu] = useState("");
   const [loading, setLoading] = useState(false);
-  const hocPhi = tinhPhaiThu(hs, cfg)?.hocPhi ?? null;
+  const hocPhi = (() => { const t = tinhPhaiThu(hs, cfg); return t?.hocPhiKt !== undefined ? t.hocPhiKt : t?.hocPhi ?? null; })();
   useEffect(() => {
     if (open) {
       setDen(undefined);
@@ -169,8 +169,9 @@ function ChuyenHangModal({ hs, open, onClose, onDone }) {
       setAnh([]);
     }
   }, [open]);
-  const cu = tinhPhaiThu(hs, cfg)?.tong ?? null;
-  const sau = moi ? tinhPhaiThu({ ...hs, loai_hinh: moi, tong_thu: null }, cfg)?.tong ?? null : null;
+  // so sánh tổng đầy đủ (ô tô: gồm học phí theo mã do kế toán thu) — giống cách BE tính thu thêm / hoàn
+  const cu = tinhPhaiThu(hs, cfg)?.tongKt ?? null;
+  const sau = moi ? tinhPhaiThu({ ...hs, loai_hinh: moi, tong_thu: null }, cfg)?.tongKt ?? null : null;
   const chenh = cu !== null && sau !== null ? sau - cu : null;
   const ok = async () => {
     setLoading(true);

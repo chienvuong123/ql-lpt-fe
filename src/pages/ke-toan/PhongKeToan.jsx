@@ -893,7 +893,7 @@ export default function PhongKeToan({ oto = false }) {
       </div>
 
       <ChiTietHocVienModal id={chiTietId} open={!!chiTietId} onClose={() => setChiTietId(null)} />
-      <BangGiaModal open={giaOpen} onClose={() => setGiaOpen(false)} />
+      <BangGiaModal open={giaOpen} onClose={() => setGiaOpen(false)} chiLoai={loai} />
       <ChuyenHangKtModal open={chOpen} onClose={() => setChOpen(false)} loai={loai} />
       <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} loai={loai} onClose={() => setDotOpen(false)} onChanged={refresh} />
     </div>

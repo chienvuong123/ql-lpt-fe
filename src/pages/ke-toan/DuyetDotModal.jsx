@@ -142,12 +142,12 @@ function ThongTin({ row, khoan }) {
             <Line label="Học phí (tiếp sinh nhập tay):">{fmtTien(row.nhap_tay)}</Line>
           ) : (
             <>
-              <Line label="Học phí theo bảng giá:">{row.gia_goc === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(row.gia_goc)}</Line>
+              <Line label={row.ma_tinh_tien ? <>Học phí theo mã <b style={{ color: C.title }}>{row.ma_tinh_tien}</b>:</> : "Học phí theo bảng giá:"}>{row.gia_goc === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(row.gia_goc)}</Line>
               <Line label="Giảm trừ (nếu có):" color={C.success}>{fmtTien(row.giam_tru || 0)}</Line>
-              {row.phi_kham > 0 && <Line label="Phí khám sức khoẻ:">{fmtTien(row.phi_kham)}</Line>}
+              {row.phi_kham > 0 && <Line label={row.ma_tinh_tien ? "TSSK · Phí sức khoẻ:" : "Phí khám sức khoẻ:"}>{fmtTien(row.phi_kham)}</Line>}
               {row.phi_sh > 0 && <Line label="Phí sát hạch:">{fmtTien(row.phi_sh)}</Line>}
               {row.phi_gplx > 0 && <Line label="Phí GPLX:">{fmtTien(row.phi_gplx)}</Line>}
-              {row.phi_khac > 0 && <Line label="Phí khác:">{fmtTien(row.phi_khac)}</Line>}
+              {row.phi_khac > 0 && <Line label={row.ma_tinh_tien ? "TSHS · Phí hồ sơ:" : "Phí khác:"}>{fmtTien(row.phi_khac)}</Line>}
             </>
           )}
           {row.duoc_chuyen > 0 && <Line label="Tiền HV khác chuyển sang:" color={C.success}>−{fmtTien(row.duoc_chuyen)}</Line>}
@@ -454,6 +454,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       "Địa chỉ": r.dia_chi || "",
       Hạng: r.hang || "",
       "Khoá học": tenKhoa(r),
+      "Mã tính tiền": r.ma_tinh_tien || "",
       "Học phí theo bảng giá": r.gia_goc ?? "",
       "Giảm trừ": r.giam_tru || 0,
       "Phí SK": r.phi_kham || 0,

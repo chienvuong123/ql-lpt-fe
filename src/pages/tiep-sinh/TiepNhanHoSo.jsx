@@ -26,7 +26,7 @@ import {
 import {
   BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
   HoSoDetailModal, TraBoSungModal, fmtDate, fmtDateTime, toPortraitDataUrl, fileToPortraitDataUrl, taiAnhHoSo,
-  DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo,
+  DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo, giaHoSo, maDongThemOto, maTuDongOto,
 } from "./tiepSinhShared";
 import { CauHinhModal, DongBoModal, QrKhaiModal } from "./tiepSinhModals";
 import OcrCccdModal from "./OcrCccdModal";
@@ -136,6 +136,26 @@ function LoaiDauMoiInput({ value, onChange, disabled, onTT }) {
  * giáo viên liên kết / CBNV, ghi chú. Các ô là Form.Item thật của form chính (gõ tiếng Việt không bị lỗi).
  * Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
  */
+/** Mã tính tiền của hồ sơ ô tô: trống = tự động (hạng + loại đầu mối); chọn mã dòng thêm của bảng giá -> tính theo giá dòng đó */
+function MaTinhTienInput({ form, hs, khoa }) {
+  const cfg = useBangGia();
+  const loaiHinh = Form.useWatch("loai_hinh", form);
+  const loai = Form.useWatch("loai_dau_moi", form);
+  const dauMoi = Form.useWatch("dau_moi", form);
+  let ct = giaHoSo(cfg, { loai_hinh: loaiHinh, thoi_gian_khai: hs?.thoi_gian_khai || hs?.created_at })?.chi_tiet;
+  if (typeof ct === "string") { try { ct = JSON.parse(ct); } catch { ct = null; } }
+  const key = LOAI_HINH_OPTIONS.find((o) => o.value === loaiHinh)?.giaKey;
+  const ds = (ct?.dong_them || []).filter((d) => d.hang === key);
+  const tuDong = maTuDongOto(loaiHinh, { loai_dau_moi: loai, dau_moi: dauMoi });
+  return (
+    <Form.Item name="ma_tinh_tien" className="!mb-0" normalize={(v) => v || null}>
+      <Select allowClear disabled={khoa} className="w-full" placeholder={tuDong ? `Tự động — ${tuDong}` : "Chọn hạng đăng ký trước"}
+        notFoundContent={<span className="text-[13px]">Bảng giá chưa có mã riêng cho hạng này</span>}
+        options={ds.map((d) => ({ value: maDongThemOto(d), label: `${maDongThemOto(d)} — ${d.hoc_phi === null || d.hoc_phi === undefined ? "chưa có giá" : fmtTien(d.hoc_phi)}${d.ghi_chu ? ` · ${d.ghi_chu}` : ""}` }))} />
+    </Form.Item>
+  );
+}
+
 function TuyenSinhCard({ form, hs, khoa }) {
   const loai = Form.useWatch("loai_dau_moi", form) || "TT";
   const khaiDm = hs?.dau_moi_khai;
@@ -170,11 +190,18 @@ function TuyenSinhCard({ form, hs, khoa }) {
         {loai === "TT" && khaiDm && (
           <div className="rounded-xl bg-amber-50 px-3 py-1.5 text-amber-700">HV đã khai đầu mối: <b>({khaiDm})</b> — chọn LK nếu đúng là giáo viên liên kết.</div>
         )}
-        <div>
-          <div className={`${nhan} flex items-center gap-1.5`}><FaRegCommentDots style={{ color: BLUE }} /> Ghi chú</div>
-          <Form.Item name="ghi_chu">
-            <Input.TextArea autoSize={{ minRows: 2, maxRows: 3 }} placeholder="Nhập ghi chú (nếu có)" />
-          </Form.Item>
+        {/* mã tính tiền + ghi chú cùng 1 hàng để khung không phải cuộn */}
+        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0">
+            <div className={`${nhan} flex items-center gap-1.5`}><FaMoneyBillWave style={{ color: BLUE }} /> Mã tính tiền</div>
+            <MaTinhTienInput form={form} hs={hs} khoa={khoa} />
+          </div>
+          <div className="min-w-0">
+            <div className={`${nhan} flex items-center gap-1.5`}><FaRegCommentDots style={{ color: BLUE }} /> Ghi chú</div>
+            <Form.Item name="ghi_chu">
+              <Input placeholder="Nhập ghi chú (nếu có)" />
+            </Form.Item>
+          </div>
         </div>
       </div>
     </div>
@@ -186,12 +213,17 @@ function PhaiThuBox({ hs, compact = false }) {
   const cfg = useBangGia();
   const t = tinhPhaiThu(hs, cfg);
   if (!t) return null;
-  const chiTiet = [
+  const otoMa = t.hocPhiKt !== undefined; // ô tô theo mã: tiếp sinh chỉ thu TSHS + TSSK
+  const chiTiet = otoMa ? [
+    t.phiKhac ? `TSHS ${fmtTien(t.phiKhac)}` : null,
+    t.phiKham ? `TSSK ${fmtTien(t.phiKham)}` : null,
+  ].filter(Boolean).join(" + ") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "") + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
+    + ` · Học phí ${t.maTinhTien || ""}: ${t.hocPhiKt === null ? "chưa có giá" : fmtTien(t.hocPhiKt)} (Kế toán thu)` : [
     t.hocPhi !== null && t.hocPhi !== undefined ? `Học phí ${fmtTien(t.hocPhi)}` : null,
     t.phiKham ? `Khám SK ${fmtTien(t.phiKham)}` : null,
     t.phiSh ? `Phí SH ${fmtTien(t.phiSh)}` : null,
     t.phiGplx ? `Phí GPLX ${fmtTien(t.phiGplx)}` : null,
-    t.phiKhac ? `Phí khác ${fmtTien(t.phiKhac)}` : null,
+    t.phiKhac ? `${/^Hạng (B|C)/.test(hs.loai_hinh || "") ? "Phí hồ sơ" : "Phí khác"} ${fmtTien(t.phiKhac)}` : null,
   ].filter(Boolean).join(" + ") + (t.giamTru ? ` − giảm trừ GPLX ${fmtTien(t.giamTru)}` : "") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "")
     + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
     + (t.mienPhiGplx ? ` (đã có GPLX ô tô — không thu phí GPLX ${fmtTien(t.mienPhiGplx)})` : "")
@@ -213,7 +245,7 @@ function PhaiThuBox({ hs, compact = false }) {
       <div className={`shrink-0 font-extrabold text-orange-600 ${compact ? "text-xl" : "text-2xl"}`}>
         {t.boHoc ? fmtTien(0) : t.tong !== null ? (t.conLai < 0 ? <span className="text-green-600">Dư {fmtTien(-t.conLai)}</span> : fmtTien(t.conLai)) : (
           <span className="text-sm font-semibold italic text-red-500">
-            {!hs.loai_hinh ? "Chưa chọn loại hình" : "Chưa cài bảng giá (Cấu hình)"}
+            {!hs.loai_hinh ? "Chưa chọn loại hình" : t.coBangGia ? "Hạng này chưa có giá (Cài đặt giá)" : "Chưa cài bảng giá (Cấu hình)"}
           </span>
         )}
       </div>
@@ -492,7 +524,9 @@ function PhaiThuForm({ form, hs }) {
   const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
   const gplx_hang = Form.useWatch("gplx_hang", form);
   const dau_moi = Form.useWatch("dau_moi", form); // giá riêng theo CTV
-  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, dau_moi, thoi_gian_khai: hs?.thoi_gian_khai, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
+  const loai_dau_moi = Form.useWatch("loai_dau_moi", form); // bảng giá ô tô theo đầu mối TT / LK / CBNV
+  const ma_tinh_tien = Form.useWatch("ma_tinh_tien", form); // mã tính tiền riêng (dòng thêm bảng giá ô tô)
+  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, dau_moi, loai_dau_moi, ma_tinh_tien, thoi_gian_khai: hs?.thoi_gian_khai, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────
