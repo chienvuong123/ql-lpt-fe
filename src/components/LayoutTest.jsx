@@ -116,6 +116,7 @@ const menuPathMap = {
   "tiep-sinh": "/tiep-sinh",
   "tiep-nhan-ho-so": "/tiep-nhan-ho-so",
   "nhap-anh-cccd": "/nhap-anh-cccd",
+  "tiep-nhan-ho-so-o-to": "/tiep-nhan-ho-so-o-to",
 };
 
 const LayoutTest = () => {
@@ -181,7 +182,8 @@ const LayoutTest = () => {
       label: "Tiếp sinh",
       children: [
         { key: "tiep-sinh", label: "Tổng quan tiếp sinh" },
-        { key: "tiep-nhan-ho-so", label: "Tiếp nhận hồ sơ" },
+        { key: "tiep-nhan-ho-so", label: "Tiếp nhận Mô-tô" },
+        { key: "tiep-nhan-ho-so-o-to", label: "Tiếp nhận Ô-tô" },
         { key: "nhap-anh-cccd", label: "Nhập ảnh CCCD" },
       ],
     },

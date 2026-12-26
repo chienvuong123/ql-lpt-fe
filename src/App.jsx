@@ -448,6 +448,11 @@ function App() {
                 path="nhap-anh-cccd"
                 element={<GuardedRoute path="/nhap-anh-cccd" element={<NhapAnhCccd />} />}
               />
+              {/* Tiếp nhận ô tô — dùng chung màn với mô tô, chỉ hạng B1 / B2 / C1 */}
+              <Route
+                path="tiep-nhan-ho-so-o-to"
+                element={<GuardedRoute path="/tiep-nhan-ho-so-o-to" element={<TiepNhanHoSo key="oto" oto />} />}
+              />
             </Route>
             <Route path="kiem-tra-hoc-vien" element={<KiemTraPublic />} />
             <Route

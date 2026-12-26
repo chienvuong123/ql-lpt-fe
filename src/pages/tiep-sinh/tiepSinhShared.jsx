@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components */
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Button, Descriptions, Empty, Image, Input, Modal, Segmented, Spin, Tag, Timeline, Tooltip, message } from "antd";
 import {
   CheckCircleFilled,
@@ -51,6 +51,17 @@ export const LOAI_HINH_OPTIONS = [
   { value: "Hạng B2 - Ô tô số sàn", label: "Hạng B2 - Ô tô số sàn", hang: "B2", giaKey: "gia_b2", oto: true },
   { value: "Hạng C1 - Ô tô tải", label: "Hạng C1 - Ô tô tải", hang: "C1", giaKey: "gia_c1", oto: true },
 ];
+// ─── Luồng Tiếp nhận: null = chung (mọi hạng) · false = mô tô · true = ô tô ───
+export const LuongTsContext = createContext(null);
+export const useLuongOto = () => useContext(LuongTsContext);
+/** Tham số loai gửi API: chung -> không lọc */
+export const loaiLuong = (oto) => (oto === null || oto === undefined ? undefined : oto ? "oto" : "moto");
+/** Loại hình học của luồng (mô tô: A1, A, A.02 · ô tô: B1, B2, C1 · chung: tất cả) */
+export const loaiHinhTheoLuong = (oto) => (oto === null || oto === undefined ? LOAI_HINH_OPTIONS : LOAI_HINH_OPTIONS.filter((o) => !!o.oto === !!oto));
+/** Đường dẫn màn Tiếp nhận theo luồng */
+export const duongDanTiepNhan = (oto) => (oto ? "/tiep-nhan-ho-so-o-to" : "/tiep-nhan-ho-so");
+export const khoaHocTheoLuong = (oto) => (oto ? "Đào tạo lái xe ô tô" : "Đào tạo lái xe mô tô");
+
 // Theo Google Form "Khám sức khoẻ"
 export const KHAM_SK_TRUNG_TAM = "Khám theo lịch trung tâm";
 export const KHAM_SK_TU_KHAM = "Tự khám - tự nộp";

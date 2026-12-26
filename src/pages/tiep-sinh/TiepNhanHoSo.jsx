@@ -23,7 +23,7 @@ import {
   ghiNhanInHoSo, xoaHoSo, getDanhSachHoSo, getThongKeTiepSinh, getCauHinhTiepSinh, getDauMoiTiepSinh, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
-  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
+  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
   HoSoDetailModal, TraBoSungModal, fmtDate, fmtDateTime, toPortraitDataUrl, fileToPortraitDataUrl, taiAnhHoSo,
   DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo,
 } from "./tiepSinhShared";
@@ -153,6 +153,7 @@ function BluePanel({ title, icon, extra, children, className = "", bodyClassName
 
 function IntakeHeader({ menu }) {
   const now = useNow();
+  const oto = useLuongOto();
   const name = sessionStorage.getItem("name") || sessionStorage.getItem("username") || "Nhân viên";
   return (
     <div className="relative shrink-0 overflow-hidden rounded-2xl px-5 py-3 text-white shadow-md"
@@ -166,7 +167,10 @@ function IntakeHeader({ menu }) {
           </div>
           <div className="h-14 w-px bg-white/40" />
           <div>
-            <div className="text-[26px] font-extrabold leading-tight">Hệ thống tiếp nhận hồ sơ học viên</div>
+            <div className="text-[26px] font-extrabold leading-tight">
+              Hệ thống tiếp nhận hồ sơ học viên{" "}
+              {oto !== null && <span className="ml-1 rounded-lg bg-white/20 px-2.5 py-0.5 align-middle text-[16px]">{oto ? "Ô TÔ" : "MÔ TÔ"}</span>}
+            </div>
             <div className="text-[15px] italic text-blue-100">Nhanh chóng <span className="mx-1">•</span> Chính xác <span className="mx-1">•</span> Thân thiện</div>
           </div>
         </div>
@@ -398,8 +402,8 @@ function PhaiThuForm({ form, hs }) {
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────
-function toFormValues(hs) {
-  if (!hs) return { khoa_hoc: "Đào tạo lái xe mô tô", quoc_tich: "Việt Nam" };
+function toFormValues(hs, oto = false) {
+  if (!hs) return { khoa_hoc: khoaHocTheoLuong(oto), quoc_tich: "Việt Nam" };
   return {
     ...hs,
     // hồ sơ cũ chưa có loại hình: hạng A1 chỉ có 1 lựa chọn
@@ -827,21 +831,25 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
 }
 
 // ─── Trang chính ─────────────────────────────────────
-export default function TiepNhanHoSo() {
+export default function TiepNhanHoSo({ oto = false }) {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   return (
-    <TiepNhanView
-      id={params.get("id")}
-      onOpen={(newId) => setParams(newId ? { id: String(newId) } : {})}
-      onBack={() => navigate("/tiep-sinh")}
-    />
+    <LuongTsContext.Provider value={oto}>
+      <TiepNhanView
+        key={oto ? "oto" : "moto"}
+        id={params.get("id")}
+        onOpen={(newId) => setParams(newId ? { id: String(newId) } : {})}
+        onBack={() => navigate("/tiep-sinh")}
+      />
+    </LuongTsContext.Provider>
   );
 }
 
 /** Màn tiếp nhận 4 bước — dùng cho trang /tiep-nhan-ho-so và popup ở trang tổng quan */
 export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefill = null }) {
   const qc = useQueryClient();
+  const oto = useLuongOto();
   const id = rawId ? String(rawId) : null;
   const [forms, setForms] = useState([]);
   const [ngayLam, setNgayLam] = useState(null); // ngày làm đơn in trên mẫu (mặc định ngày khai hồ sơ)
@@ -864,6 +872,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     staleTime: 0,
   });
   const hs = id ? data?.data : null;
+  // Hạng của luồng (mô tô / ô tô); hồ sơ đang mở thuộc luồng khác vẫn hiện đúng hạng hiện tại
+  const loaiHinhOpts = [
+    ...loaiHinhTheoLuong(oto),
+    ...(oto === null ? [] : LOAI_HINH_OPTIONS.filter((o) => !!o.oto !== oto && o.value === hs?.loai_hinh)),
+  ];
 
   // Khi đổi hồ sơ: nạp form + nhảy tới bước phù hợp
   const loadedId = useRef(null);
@@ -885,7 +898,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       loadedId.current = null;
       chuaLuu.current = false;
       form.resetFields();
-      form.setFieldsValue(toFormValues(null));
+      form.setFieldsValue(toFormValues(null, oto));
       setStep(0);
       setFromScan(false);
       // Mở từ nút "Nhập từ ảnh CCCD" ở trang tổng quan: điền sẵn dữ liệu đã đọc
@@ -939,7 +952,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
 
   const goNext = async () => {
     try {
-      const res = await getThongKeTiepSinh({});
+      const res = await getThongKeTiepSinh({ loai: loaiLuong(oto) });
       const next = (res?.data?.hang_doi || []).find((x) => String(x.id) !== String(id));
       if (next) {
         openHoSo(next.id);
@@ -1259,7 +1272,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         <Input />
                       </Form.Item>
                       <Form.Item name="loai_hinh" label="Hạng đăng ký (loại hình học)" rules={[{ required: true, message: "Chọn loại hình học" }]}>
-                        <Select options={LOAI_HINH_OPTIONS} placeholder="Chọn theo đăng ký của học viên" disabled={daThuKt} />
+                        <Select options={loaiHinhOpts} placeholder="Chọn theo đăng ký của học viên" disabled={daThuKt} />
                       </Form.Item>
                       <KhamSucKhoeFields form={form} khoa={daThuKt} />
                       <div className="grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3">

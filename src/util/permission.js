@@ -130,7 +130,8 @@ export const PERMISSION_TREE_TEMPLATE = [
     name: "Tiếp sinh",
     children: [
       { key: "tiep-sinh", name: "Tổng quan tiếp sinh", route: "/tiep-sinh" },
-      { key: "tiep-nhan-ho-so", name: "Tiếp nhận hồ sơ", route: "/tiep-nhan-ho-so" },
+      { key: "tiep-nhan-ho-so", name: "Tiếp nhận hồ sơ mô tô", route: "/tiep-nhan-ho-so" },
+      { key: "tiep-nhan-ho-so-o-to", name: "Tiếp nhận hồ sơ ô tô", route: "/tiep-nhan-ho-so-o-to" },
       { key: "nhap-anh-cccd", name: "Nhập ảnh CCCD", route: "/nhap-anh-cccd" },
     ],
   },
@@ -204,6 +205,11 @@ const getDefaultPermission = (roleId, path, action) => {
   return false;
 };
 
+// Tiếp nhận ô tô: route mới -> mặc định cùng quyền với Tiếp nhận mô tô
+const ROUTE_O_TO_THEO = {
+  "/tiep-nhan-ho-so-o-to": "/tiep-nhan-ho-so",
+};
+
 export const checkPermission = (path, action) => {
   const permissionsStr = sessionStorage.getItem("permissions");
   const roleId = sessionStorage.getItem("role_id");
@@ -221,6 +227,8 @@ export const checkPermission = (path, action) => {
     }
 
     const perm = permissions.find((p) => p.route === path);
+    // Màn Tiếp sinh ô tô chưa được phân quyền riêng -> theo quyền màn mô tô tương ứng
+    if (!perm && ROUTE_O_TO_THEO[path]) return checkPermission(ROUTE_O_TO_THEO[path], action);
     // Nếu route này chưa từng được phân quyền trong mảng (các route mới thêm sau này):
     // Tự động fallback lấy theo vai trò mặc định
     if (!perm) {
