@@ -73,8 +73,8 @@ export const getKtChiTiet = (id) => unwrap(api.get(`/ke-toan/ho-so/${id}`));
 export const ktThuPhi = (id, body) => unwrap(api.post(`/ke-toan/ho-so/${id}/thu-phi`, body));
 export const ktChietKhau = (id, body) => unwrap(api.put(`/ke-toan/ho-so/${id}/chiet-khau`, body));
 // Đợt gửi từ tiếp sinh: kế toán duyệt thu theo đợt (duyệt xong -> khoá dữ liệu hồ sơ)
-export const getKtDot = () => unwrap(api.get("/ke-toan/dot"));
-export const getKtChiTietDot = (id) => unwrap(api.get(`/ke-toan/dot/${id}`));
+export const getKtDot = (params) => unwrap(api.get("/ke-toan/dot", { params }));
+export const getKtChiTietDot = (id, params) => unwrap(api.get(`/ke-toan/dot/${id}`, { params }));
 export const ktDuyetDot = (id, ids, khoan) => unwrap(api.post(`/ke-toan/dot/${id}/duyet`, { ids, khoan }));
 export const ktDuyetBoHoc = (id, ids, ghi_chu) => unwrap(api.post(`/ke-toan/dot/${id}/duyet-bo-hoc`, { ids, ghi_chu }));
 // Chuyển hạng: tiếp sinh báo lên, kế toán duyệt (thu thêm / hoàn tiền)

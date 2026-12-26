@@ -217,7 +217,8 @@ function NutVien({ icon, children, ...rest }) {
  * Duyệt thu = chốt số tiền, lập + in phiếu thu, khoá dữ liệu hồ sơ bên tiếp sinh.
  */
 /** nguon: "tiep_sinh" | "dao_tao" — chỉ hiện đợt do bên đó gửi (nút Tiếp sinh / Đào tạo ở màn Kế toán) */
-export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_sinh" }) {
+/** loai = moto | oto: màn Kế toán Mô-tô / Ô-tô chỉ hiện học viên của loại xe đó trong các đợt */
+export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_sinh", loai }) {
   const tenBen = nguon === "dao_tao" ? "Phòng Đào tạo" : "Phòng Tiếp sinh";
   const qc = useQueryClient();
   const [dotId, setDotId] = useState(null);
@@ -240,7 +241,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     return TAT_CA_KHOAN.filter((x) => moi.includes(x));
   });
 
-  const { data: dsRes, isLoading: dsLoading } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, enabled: open, staleTime: 0 });
+  const { data: dsRes, isLoading: dsLoading } = useQuery({ queryKey: ["kt-dot", loai], queryFn: () => getKtDot({ loai }), enabled: open, staleTime: 0 });
   const dots = useMemo(() => (dsRes?.data || []).filter((d) => (d.nguon || "tiep_sinh") === nguon), [dsRes, nguon]);
   useEffect(() => {
     if (!open) return;
@@ -259,9 +260,9 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
   const { data: ctRes, isFetching } = useQuery({
     queryKey: ["kt-dot", dotId, dotId === TAT_CA ? dotCho.map((d) => d.id).join(",") : ""],
     queryFn: async () => {
-      if (dotId !== TAT_CA) return getKtChiTietDot(dotId);
+      if (dotId !== TAT_CA) return getKtChiTietDot(dotId, { loai });
       // Gộp các đợt còn chờ duyệt; mỗi dòng nhớ đợt của nó để duyệt / in phiếu theo đúng đợt
-      const ds = await Promise.all(dotCho.map((d) => getKtChiTietDot(d.id)));
+      const ds = await Promise.all(dotCho.map((d) => getKtChiTietDot(d.id, { loai })));
       const data = [];
       for (const r of ds) for (const x of r.data.data) data.push({ ...x, _dot: r.data.dot });
       return {

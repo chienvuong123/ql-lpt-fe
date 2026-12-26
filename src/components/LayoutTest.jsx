@@ -106,6 +106,7 @@ const menuPathMap = {
   "danh-sach-ky-nhan-ho-so-gplx": "/danh-sach-ky-nhan-ho-so-gplx",
   "gplx-hoan": "/gplx-hoan",
   "ke-toan": "/ke-toan",
+  "ke-toan-o-to": "/ke-toan-o-to",
   "tong-quan-dao-tao": "/tong-quan-dao-tao",
   "danh-sach-giao-vien": "/danh-sach-giao-vien",
   "xep-lop-hoc-vien": "/xep-lop-hoc-vien",
@@ -188,9 +189,13 @@ const LayoutTest = () => {
       ],
     },
     {
-      key: "ke-toan",
+      key: "nhom-ke-toan",
       icon: <DollarOutlined />,
       label: "Kế toán",
+      children: [
+        { key: "ke-toan", label: "Kế toán Mô-tô" },
+        { key: "ke-toan-o-to", label: "Kế toán Ô-tô" },
+      ],
     },
     {
       key: "dao-tao",

@@ -76,12 +76,12 @@ function DuyetModal({ r, onClose, onDone }) {
   );
 }
 
-export default function ChuyenHangKtModal({ open, onClose }) {
+export default function ChuyenHangKtModal({ open, onClose, loai }) {
   const qc = useQueryClient();
   const [tt, setTt] = useState("cho_duyet");
   const [duyet, setDuyet] = useState(null);
   const { data, isFetching } = useQuery({
-    queryKey: ["kt-chuyen-hang", tt], queryFn: () => getKtChuyenHang({ trang_thai: tt }), enabled: open, staleTime: 0,
+    queryKey: ["kt-chuyen-hang", tt, loai], queryFn: () => getKtChuyenHang({ trang_thai: tt, loai }), enabled: open, staleTime: 0,
   });
   const kq = data?.data || {};
   const rows = kq.data || [];

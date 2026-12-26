@@ -136,9 +136,12 @@ export const PERMISSION_TREE_TEMPLATE = [
     ],
   },
   {
-    key: "ke-toan",
+    key: "nhom-ke-toan",
     name: "Kế toán",
-    route: "/ke-toan",
+    children: [
+      { key: "ke-toan", name: "Kế toán Mô-tô", route: "/ke-toan" },
+      { key: "ke-toan-o-to", name: "Kế toán Ô-tô", route: "/ke-toan-o-to" },
+    ],
   },
   {
     key: "tai-khoan",
@@ -188,7 +191,7 @@ const getDefaultPermission = (roleId, path, action) => {
   const isTheoryRoute = theoryRoutes.includes(path);
 
   if (rId === 9) { // Phòng kế toán: chỉ màn kế toán
-    return path === "/ke-toan";
+    return path === "/ke-toan" || path === "/ke-toan-o-to";
   }
 
   if (rId === 4) { // Tổ lý thuyết
@@ -208,6 +211,7 @@ const getDefaultPermission = (roleId, path, action) => {
 // Tiếp nhận ô tô: route mới -> mặc định cùng quyền với Tiếp nhận mô tô
 const ROUTE_O_TO_THEO = {
   "/tiep-nhan-ho-so-o-to": "/tiep-nhan-ho-so",
+  "/ke-toan-o-to": "/ke-toan",
 };
 
 export const checkPermission = (path, action) => {

@@ -430,7 +430,11 @@ function App() {
               />
               <Route
                 path="ke-toan"
-                element={<GuardedRoute path="/ke-toan" element={<KeToan />} />}
+                element={<GuardedRoute path="/ke-toan" element={<KeToan key="moto" />} />}
+              />
+              <Route
+                path="ke-toan-o-to"
+                element={<GuardedRoute path="/ke-toan-o-to" element={<KeToan key="oto" oto />} />}
               />
               <Route
                 path="ket-qua-sat-hach"

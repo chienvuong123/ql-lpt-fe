@@ -255,7 +255,9 @@ export default function LopHocVienModal({ open, lop, dsLop = [], onClose, onChan
     const p = new URLSearchParams();
     if (ds.length === 1) p.set("search", ds[0].ma_ho_so);
     onClose();
-    navigate(`/ke-toan${p.toString() ? `?${p}` : ""}`);
+    // học viên ô tô -> màn Kế toán Ô-tô
+    const oto = ds.length > 0 && ds.every((x) => /^(B|B1|B2|C|C1)$/i.test(String(x.hang || "")));
+    navigate(`/ke-toan${oto ? "-o-to" : ""}${p.toString() ? `?${p}` : ""}`);
   };
   const capNhatDaoTao = (tt) => canChon(async () => {
     try {

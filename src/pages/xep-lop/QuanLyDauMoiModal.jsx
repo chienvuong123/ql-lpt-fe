@@ -209,7 +209,9 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     const p = new URLSearchParams({ dau_moi: dm.ten });
     if (dsChon.length === 1) p.set("search", dsChon[0].ma_ho_so);
     onClose();
-    navigate(`/ke-toan?${p.toString()}`);
+    // học viên ô tô -> màn Kế toán Ô-tô
+    const oto = dsChon.length > 0 && dsChon.every((x) => /^(B|B1|B2|C|C1)$/i.test(String(x.hang || "")));
+    navigate(`/ke-toan${oto ? "-o-to" : ""}?${p.toString()}`);
   };
 
   const guiNhacThu = () => {

@@ -426,7 +426,9 @@ function SongNen() {
 }
 
 // ─── Trang ─────────────────────────────
-export default function PhongKeToan() {
+/** Phòng Kế toán — tách 2 màn: Mô-tô (mặc định, /ke-toan) và Ô-tô (oto, /ke-toan-o-to); mọi số liệu chỉ tính hồ sơ của loại xe đó */
+export default function PhongKeToan({ oto = false }) {
+  const loai = oto ? "oto" : "moto";
   const qc = useQueryClient();
   const now = useNow();
   const [tab, setTab] = useState("danh_sach");
@@ -480,16 +482,16 @@ export default function PhongKeToan() {
     ? khoang ? `${dayjs(khoang.tu).format("DD/MM")} – ${dayjs(khoang.den).format("DD/MM/YYYY")}` : "chọn khoảng"
     : TEN_KY[ky];
   const { data: tkRes } = useQuery({
-    queryKey: ["kt-thong-ke", khoang, benGui], queryFn: () => getKtThongKe({ ...(khoang || {}), nguon: benGui }), refetchInterval: 15000, staleTime: 0, placeholderData: keepPreviousData,
+    queryKey: ["kt-thong-ke", khoang, benGui, loai], queryFn: () => getKtThongKe({ ...(khoang || {}), nguon: benGui, loai }), refetchInterval: 15000, staleTime: 0, placeholderData: keepPreviousData,
   });
   // Đợt gửi từ tiếp sinh còn học viên chờ kế toán duyệt
   const [dotOpen, setDotOpen] = useState(false);
   const [giaOpen, setGiaOpen] = useState(false);
   const [chOpen, setChOpen] = useState(false);
   // Chuyển hạng tiếp sinh gửi lên chờ kế toán duyệt
-  const { data: chRes } = useQuery({ queryKey: ["kt-chuyen-hang", "cho_duyet"], queryFn: () => getKtChuyenHang({ trang_thai: "cho_duyet" }), refetchInterval: 15000, staleTime: 0 });
+  const { data: chRes } = useQuery({ queryKey: ["kt-chuyen-hang", "cho_duyet", loai], queryFn: () => getKtChuyenHang({ trang_thai: "cho_duyet", loai }), refetchInterval: 15000, staleTime: 0 });
   const chCho = chRes?.data?.cho_duyet || 0;
-  const { data: dotRes } = useQuery({ queryKey: ["kt-dot"], queryFn: getKtDot, refetchInterval: 15000, staleTime: 0 });
+  const { data: dotRes } = useQuery({ queryKey: ["kt-dot", loai], queryFn: () => getKtDot({ loai }), refetchInterval: 15000, staleTime: 0 });
   const dotChoDuyet = (dotRes?.data || []).filter((d) => d.cho_duyet > 0);
   // Số HV chờ duyệt theo bên gửi: Tiếp sinh / Đào tạo (nhập DS hàng loạt ở Vào khóa)
   const choTheoBen = (b) => dotChoDuyet.filter((d) => (d.nguon || "tiep_sinh") === b);
@@ -500,7 +502,7 @@ export default function PhongKeToan() {
   const hvChoDuyet = dotChoDuyet.reduce((s, d) => s + d.cho_duyet, 0);
   const tk = tkRes?.data || {};
 
-  const params = useMemo(() => ({ tab, search: search || undefined, dau_moi: dauMoi, nguon: benGui, ...(khoang || {}), ...page }), [tab, search, dauMoi, benGui, page, khoang]);
+  const params = useMemo(() => ({ loai, tab, search: search || undefined, dau_moi: dauMoi, nguon: benGui, ...(khoang || {}), ...page }), [loai, tab, search, dauMoi, benGui, page, khoang]);
   const { data: listRes, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ["kt-danh-sach", params],
     queryFn: () => getKtDanhSach(params),
@@ -658,7 +660,10 @@ export default function PhongKeToan() {
             <FaSackDollar style={{ color: C.primary, filter: "drop-shadow(0 3px 4px rgba(8,120,249,0.35))" }} />
           </IconCircle>
           <div>
-            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Phòng Kế toán</div>
+            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>
+              Phòng Kế toán{" "}
+              <span className={`ml-1 rounded-lg px-2.5 py-0.5 align-middle text-[16px] ${oto ? "bg-violet-100 text-violet-700" : "bg-blue-100 text-blue-700"}`}>{oto ? "Ô-TÔ" : "MÔ-TÔ"}</span>
+            </div>
             <div className="text-[15px]" style={{ color: C.text }}>Quản lý thu học phí và công nợ học viên</div>
           </div>
         </div>
@@ -889,8 +894,8 @@ export default function PhongKeToan() {
 
       <ChiTietHocVienModal id={chiTietId} open={!!chiTietId} onClose={() => setChiTietId(null)} />
       <BangGiaModal open={giaOpen} onClose={() => setGiaOpen(false)} />
-      <ChuyenHangKtModal open={chOpen} onClose={() => setChOpen(false)} />
-      <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} onClose={() => setDotOpen(false)} onChanged={refresh} />
+      <ChuyenHangKtModal open={chOpen} onClose={() => setChOpen(false)} loai={loai} />
+      <DuyetDotModal open={!!dotOpen} nguon={dotOpen || "tiep_sinh"} loai={loai} onClose={() => setDotOpen(false)} onChanged={refresh} />
     </div>
   );
 }
