@@ -169,7 +169,7 @@ function ChuyenHangModal({ hs, open, onClose, onDone }) {
       setAnh([]);
     }
   }, [open]);
-  // so sánh tổng đầy đủ (ô tô: gồm học phí theo mã do kế toán thu) — giống cách BE tính thu thêm / hoàn
+  // so sánh phải thu bên kế toán (ô tô: học phí theo mã) — giống cách BE tính thu thêm / hoàn
   const cu = tinhPhaiThu(hs, cfg)?.tongKt ?? null;
   const sau = moi ? tinhPhaiThu({ ...hs, loai_hinh: moi, tong_thu: null }, cfg)?.tongKt ?? null : null;
   const chenh = cu !== null && sau !== null ? sau - cu : null;

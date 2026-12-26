@@ -178,9 +178,10 @@ function tinhPhaiThuGoc(hs, rawCfg) {
   const khoan = { phiKham, phiSh, phiGplx, phiKhac, mienPhiGplx: mienPhiGplx && soTien(h?.phi_gplx) ? soTien(h?.phi_gplx) : 0 };
   if (nhapTay !== null) return { tong: nhapTay, tongKt: nhapTay, hocPhi, ...khoan, nhapTay: true, duocChuyen, chietKhau, conLai: conLai(nhapTay) };
   // Ô tô (bảng giá theo mã): tiếp sinh chỉ thu TSHS (+ TSSK khi khám theo lịch TT);
-  // học phí theo mã hạng + loại TT / LK / CBNV do Kế toán thu -> hocPhiKt, tổng đầy đủ cho kế toán = tongKt
+  // học phí theo mã hạng + loại TT / LK / CBNV do Kế toán thu -> hocPhiKt = tongKt (phải thu bên kế toán)
   const otoMa = ct?.kieu === "dau_moi";
-  const tongKt = hocPhi === null ? null : hocPhi + phiKham + phiThem;
+  // kế toán ô tô chỉ thu học phí theo mã (không cộng TSHS / TSSK tiếp sinh đã thu)
+  const tongKt = hocPhi === null ? null : otoMa ? hocPhi : hocPhi + phiKham + phiThem;
   const thieuGia = otoMa ? false : hocPhi === null;
   const tong = otoMa ? phiKham + phiThem : tongKt;
   return {
