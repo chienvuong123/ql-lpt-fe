@@ -140,10 +140,10 @@ function TuyenSinhCard({ hs, khoa }) {
         <FaSitemap className="text-[16px]" style={{ color: BLUE }} />
         <span className="font-extrabold" style={{ color: BLUE_DARK }}>Thông tin tuyển sinh</span>
       </div>
-      <div className="flex flex-1 flex-col gap-2.5 px-3 py-2.5 [&_.ant-form-item]:!mb-0">
+      <div className="flex flex-1 flex-col gap-2 px-3 py-2 [&_.ant-form-item]:!mb-0">
         {/* khoá học không hiện: giữ giá trị (mặc định theo luồng) để lưu cùng hồ sơ */}
         <Form.Item name="khoa_hoc" hidden><Input /></Form.Item>
-        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[auto_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 xl:grid-cols-[auto_minmax(0,1fr)]">
           <div>
             <div className={`${nhan} flex h-6 items-center`}>Loại hình</div>
             <Form.Item name="loai_dau_moi">
@@ -343,7 +343,7 @@ function StepBar({ step, maxStep, onChange }) {
 // ─── Khung thông tin học viên bên trái ─────────────────────────────
 function InfoRow({ icon, label, value, extra, gon = false }) {
   return (
-    <div className={`flex items-start ${gon ? "gap-2 py-1 text-[14px]" : "gap-3 py-1.5"}`}>
+    <div className={`flex items-start ${gon ? "gap-2 py-0.5 text-[14px]" : "gap-3 py-1.5"}`}>
       <span className={`mt-0.5 shrink-0 ${gon ? "w-4 text-[14px]" : "w-5 text-base"}`} style={{ color: BLUE }}>{icon}</span>
       <span className={`shrink-0 font-bold text-slate-700 ${gon ? "w-[96px] whitespace-nowrap" : "w-28"}`}>{label}</span>
       <span className={`min-w-0 flex-1 font-semibold text-slate-800 ${gon ? "truncate" : ""}`}>
@@ -392,14 +392,14 @@ function StudentCard({ hs, children }) {
       title="Thông tin học viên"
       icon={<FaUser />}
       className="h-full"
-      bodyClassName={gon ? "flex flex-col gap-3 p-3 text-[14px]" : "p-4"}
+      bodyClassName={gon ? "flex flex-col gap-2.5 p-3 text-[14px]" : "p-4"}
     >
       <div className={`flex flex-col sm:flex-row ${gon ? "items-start gap-4" : "gap-4"}`}>
-        <div className={`relative mx-auto shrink-0 sm:mx-0 ${gon ? "w-[150px] self-start" : "w-40 self-start"}`}>
+        <div className={`relative mx-auto shrink-0 sm:mx-0 ${gon ? "w-[135px] self-start" : "w-40 self-start"}`}>
           {hs.anh_chan_dung ? (
-            <Image src={hs.anh_chan_dung} className="rounded-xl" width={gon ? 150 : 160} style={{ objectFit: "cover", height: gon ? 200 : 213 }} />
+            <Image src={hs.anh_chan_dung} className="rounded-xl" width={gon ? 135 : 160} style={{ objectFit: "cover", height: gon ? 180 : 213 }} />
           ) : (
-            <div className={`flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-100 text-slate-400 ${gon ? "h-[200px] w-[150px]" : "h-[213px] w-40"}`}>
+            <div className={`flex flex-col items-center justify-center gap-2 rounded-xl bg-slate-100 text-slate-400 ${gon ? "h-[180px] w-[135px]" : "h-[213px] w-40"}`}>
               <UserOutlined className={gon ? "text-3xl" : "text-5xl"} />
               <span className="text-xs">Chưa có ảnh</span>
             </div>
@@ -446,11 +446,11 @@ function StudentCard({ hs, children }) {
 }
 
 // Khám sức khoẻ: chọn "Tự khám - tự nộp" thì nhập thêm ngày khám
-function KhamSucKhoeFields({ form, khoa }) {
+function KhamSucKhoeFields({ form, khoa, gon = false, className = "" }) {
   const kham = Form.useWatch("kham_suc_khoe", form);
   const tuKham = kham === KHAM_SK_TU_KHAM;
   return (
-    <div className={tuKham ? "grid grid-cols-2 gap-x-3" : ""}>
+    <div className={`${tuKham && !gon ? "grid grid-cols-2 gap-x-3" : ""} ${className}`}>
       <Form.Item name="kham_suc_khoe" label="Khám sức khoẻ">
         <Select options={KHAM_SK_OPTIONS} placeholder="Chọn hình thức khám" allowClear disabled={khoa} />
       </Form.Item>
@@ -821,7 +821,7 @@ const laOtoHang = (hang) => ["B", "B1", "B2", "C", "C1"].includes(String(hang ||
 // Xem trước đúng file Word đã điền (cùng nguồn với bản in)
 function XemTruocMau({ hs, forms, mauVer = 0 }) {
   const ref = useRef(null);
-  const formsKey = forms.join(",");
+  const formsKey = forms.join("\n"); // tên file mẫu có thể chứa dấu phẩy ("... B, C1.docx") -> nối bằng xuống dòng
   const [lanThu, setLanThu] = useState(0); // bấm "Thử lại" khi tải mẫu lỗi
   const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}|${mauVer}|${lanThu}`;
   const [done, setDone] = useState({ key: null, err: null }); // lần hiển thị gần nhất
@@ -832,7 +832,7 @@ function XemTruocMau({ hs, forms, mauVer = 0 }) {
     // hs đổi object mỗi lần tải lại nhưng nội dung không đổi -> không vẽ lại
     if (!formsKey || !ref.current || renderedKey.current === key) return undefined;
     let cancelled = false;
-    renderForms(ref.current, hs, formsKey.split(","), { isCancelled: () => cancelled })
+    renderForms(ref.current, hs, formsKey.split("\n"), { isCancelled: () => cancelled })
       .then(() => {
         if (cancelled) return;
         renderedKey.current = key;
@@ -900,6 +900,11 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
               <Tag color="blue" className="!m-0">Thư mục: {dsMau.thu_muc}</Tag>
             </Tooltip>
           )}
+          {dsMau?.thu_muc != null && (
+            <Tooltip title="Tải lại biểu mẫu (sau khi sửa file Word trong thư mục)">
+              <Button icon={<ReloadOutlined />} aria-label="Tải lại biểu mẫu" onClick={() => setMauVer((v) => v + 1)} />
+            </Tooltip>
+          )}
           {laAdmin && (
             <Tooltip title="Cài đặt biểu mẫu: chọn thư mục chứa các file Word dùng để in">
               <Button icon={<SettingOutlined />} onClick={() => setMoCaiDat(true)} />
@@ -908,18 +913,21 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
         </span>
       </div>
       {loiDsMau && <div className="text-sm text-red-500">{errMsg(loiDsMau, "Không lấy được danh sách biểu mẫu")}</div>}
-      <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {dsHienThi.map((m) => {
           const on = forms.includes(m.key);
           return (
-            <div key={m.key} className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-200"}`}>
-              <Checkbox checked={on} onChange={(e) => setForms((f) => (e.target.checked ? [...f, m.key] : f.filter((k) => k !== m.key)))}>
-                <span className="font-medium">{m.ten}</span>
-                {m.chi_hang && <Tag className="!ml-1.5" color="purple">{m.chi_hang}</Tag>}
+            <div key={m.key} className={`flex min-w-0 items-center gap-1.5 rounded-lg border py-1 pl-2.5 pr-1 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-200"}`}>
+              <Checkbox checked={on} className="min-w-0 flex-1 [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1"
+                onChange={(e) => setForms((f) => (e.target.checked ? [...f, m.key] : f.filter((k) => k !== m.key)))}>
+                <Tooltip title={m.chi_hang ? `${m.ten} (chỉ in cho ${m.chi_hang})` : m.ten} mouseEnterDelay={0.4}>
+                  <span className="block truncate text-[13px] font-medium">{m.ten}</span>
+                </Tooltip>
               </Checkbox>
-              <Button size="small" icon={<FileWordOutlined />} loading={loadingKey === m.key} onClick={() => taiWord(m.key)} className="self-start">
-                Tải file Word
-              </Button>
+              <Tooltip title="Tải file Word">
+                <Button size="small" type="text" aria-label={`Tải file Word ${m.ten}`} icon={<FileWordOutlined className="text-blue-600" />}
+                  loading={loadingKey === m.key} onClick={() => taiWord(m.key)} />
+              </Tooltip>
             </div>
           );
         })}
@@ -1246,6 +1254,8 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     return null;
   })();
 
+  // Ô tô, màn rộng: form xếp 4 cột cho vừa khung, không phải cuộn
+  const x4 = (cls) => (oto === true ? cls : "");
   const stepTitle = ["Nhập / bổ sung thông tin học viên", "Chụp ảnh học viên", "Kiểm tra & duyệt hồ sơ", "In hồ sơ để học viên ký"][step];
   const stepIcon = STEPS[step].icon;
   // Màu khung trạng thái (chờ duyệt dùng xanh lá như ảnh mẫu)
@@ -1366,20 +1376,20 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                     )}
                     <Form form={form} layout="vertical" requiredMark onValuesChange={() => { chuaLuu.current = true; }}
                       className={`grid grid-cols-1 gap-x-4 sm:grid-cols-2 [&_.ant-form-item-label>label]:!font-bold [&_.ant-form-item-label>label]:!text-slate-800 ${oto === true
-                        ? "[&_.ant-form-item]:!mb-2 [&_.ant-form-item-label]:!pb-1"
+                        ? "xl:grid-cols-12 xl:gap-x-3 [&_.ant-form-item]:!mb-2 [&_.ant-form-item-label]:!pb-1"
                         : "[&_.ant-form-item]:!mb-3"}`}>
-                      <Form.Item name="ho_ten" label="Họ và tên" rules={[{ required: true, message: "Nhập họ tên" }]}>
+                      <Form.Item name="ho_ten" label="Họ và tên" rules={[{ required: true, message: "Nhập họ tên" }]} className={x4("xl:order-1 xl:col-span-6")}>
                         <Input placeholder="VD: Phạm Thị Lan Anh" />
                       </Form.Item>
-                      <Form.Item name="ngay_sinh" label="Ngày sinh"
+                      <Form.Item name="ngay_sinh" label="Ngày sinh" className={x4("xl:order-2 xl:col-span-3")}
                         rules={[{ warningOnly: true, validator: (_, v) => (canhBaoTuoi(v) ? Promise.reject(new Error(canhBaoTuoi(v))) : Promise.resolve()) }]}>
                         <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" />
                       </Form.Item>
-                      <Form.Item name="cccd" label="Số CCCD"
+                      <Form.Item name="cccd" label="Số CCCD" className={x4("xl:order-4 xl:col-span-4")}
                         rules={[{ warningOnly: true, validator: (_, v) => (!v || kiemTraSo(v, "cccd").ok ? Promise.resolve() : Promise.reject(new Error(kiemTraSo(v, "cccd").msg))) }]}>
                         <Input maxLength={20} placeholder="12 chữ số" disabled={daThuKt} />
                       </Form.Item>
-                      <div className="grid grid-cols-2 gap-x-3">
+                      <div className={`grid grid-cols-2 gap-x-3 ${x4("xl:order-5 xl:col-span-8")}`}>
                         <Form.Item name="ngay_cap_cccd" label="Ngày cấp">
                           <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" />
                         </Form.Item>
@@ -1388,20 +1398,20 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                           <Input placeholder="09xx xxx xxx" />
                         </Form.Item>
                       </div>
-                      <Form.Item name="dia_chi" label="Nơi cư trú (thường trú)" className="sm:col-span-2">
+                      <Form.Item name="dia_chi" label="Nơi cư trú (thường trú)" className={`sm:col-span-2 ${x4("xl:order-7 xl:col-span-6")}`}>
                         <Input placeholder="Số nhà, đường, xã/phường, tỉnh/thành phố" />
                       </Form.Item>
-                      <Form.Item name="noi_cap" label="Nơi cấp CCCD">
+                      <Form.Item name="noi_cap" label="Nơi cấp CCCD" className={x4("xl:order-6 xl:col-span-6")}>
                         <Input placeholder="Cục Cảnh sát QLHC về TTXH" />
                       </Form.Item>
-                      <Form.Item name="email" label="Email">
-                        <Input />
+                      <Form.Item name="email" label="Email" className={x4("xl:order-3 xl:col-span-3")}>
+                        <Input placeholder="Nhập email" />
                       </Form.Item>
-                      <Form.Item name="loai_hinh" label="Hạng đăng ký (loại hình học)" rules={[{ required: true, message: "Chọn loại hình học" }]}>
+                      <Form.Item name="loai_hinh" label={oto === true ? "Hạng đăng ký" : "Hạng đăng ký (loại hình học)"} rules={[{ required: true, message: "Chọn loại hình học" }]} className={x4("xl:order-9 xl:col-span-6")}>
                         <Select options={loaiHinhOpts} placeholder="Chọn theo đăng ký của học viên" disabled={daThuKt} />
                       </Form.Item>
-                      <KhamSucKhoeFields form={form} khoa={daThuKt} />
-                      <div className="grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3">
+                      <KhamSucKhoeFields form={form} khoa={daThuKt} gon={oto === true} className={x4("xl:order-10 xl:col-span-6")} />
+                      <div className={`grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3 ${x4("xl:order-8 xl:col-span-12")}`}>
                         <Form.Item name="gplx_hang" label={oto === true ? <Tooltip title="Có GPLX ô tô thì được giảm trừ theo bảng giá">Đã có GPLX (hạng)</Tooltip> : "Đã có GPLX ô tô (hạng)"}
                           extra={oto === true ? undefined : "Có GPLX ô tô thì được giảm trừ theo bảng giá"}>
                           <Select allowClear showSearch options={GPLX_HANG} placeholder="Để trống nếu chưa có" disabled={daThuKt} />

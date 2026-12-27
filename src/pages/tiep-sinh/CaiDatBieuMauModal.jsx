@@ -92,6 +92,9 @@ export default function CaiDatBieuMauModal({ open, onClose, onSaved, luong = "mo
             </span>
           </div>
           {cd?.loi && <Alert type="error" showIcon message={cd.loi} />}
+          {cd?.co_thu_muc && (cd.goc
+            ? <Alert type="success" showIcon message={<span className="text-[13px]">Đang đọc trực tiếp thư mục <b>{cd.goc}</b> — sửa file Word, bấm Lưu (Ctrl+S) là lần in sau theo bản mới, không cần chọn lại thư mục.</span>} />
+            : <Alert type="warning" showIcon message={<span className="text-[13px]">Thư mục được chọn từ máy khác (không phải máy chủ) — phần mềm in theo bản đã tải lên. Sửa file xong, bấm <b>Chọn lại thư mục</b> để cập nhật.</span>} />)}
           {cd?.co_thu_muc && (
             <Table size="small" rowKey="file" pagination={false} dataSource={cd.mau || []}
               locale={{ emptyText: "Thư mục không có file Word" }}
@@ -113,7 +116,7 @@ export default function CaiDatBieuMauModal({ open, onClose, onSaved, luong = "mo
               Phần mềm tự điền vào chỗ chấm sau các nhãn như “Họ và tên”, “Số CCCD”, “Cấp ngày”, “Ngày sinh”, “Địa chỉ”, “Điện thoại”,
               “Số GPLX”, “Hạng”, “Học phí”, “Bằng chữ”, “Hải Phòng, ngày … tháng … năm …” và tích ô Khám sức khoẻ / hạng đăng ký.
               Tên file có chữ “hạng …” (vd “HĐ đào tạo - hạng C1”) thì chỉ in cho học viên hạng đó.
-              <br />Sửa file trên máy xong, bấm <b>Chọn lại thư mục</b> để cập nhật.
+              <br />Thư mục nằm trên máy chủ: sửa file + lưu là tự cập nhật. Thư mục ở máy khác: sửa xong bấm <b>Chọn lại thư mục</b>.
             </div>
           } />
         </div>
