@@ -6,7 +6,7 @@ import { FaRegCalendarAlt, FaUsers, FaMoneyBillWave, FaCheckCircle, FaUserCircle
 import dayjs from "dayjs";
 import { getNopKeToanTiepSinh, nopKeToanTiepSinh, errMsg } from "../../apis/apiTiepSinh";
 import { useLuongOto, loaiLuong } from "./tiepSinhShared";
-import { HeaderBanner, fmtDate, fmtTien } from "./tiepSinhShared";
+import { COT_GPLX_KSK, HeaderBanner, fmtDate, fmtTien } from "./tiepSinhShared";
 import { bienBanHtml } from "./bienBanNopKt";
 import { inHtml } from "../../util/inAn";
 
@@ -150,6 +150,7 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
     { title: "Loại hình", dataIndex: "loai_hinh", width: 160, ellipsis: { showTitle: true } },
     { title: "Đầu mối", dataIndex: "dau_moi", width: 170, ellipsis: { showTitle: true } },
     { title: "Hạng", dataIndex: "hang", width: 56, align: "center" },
+    ...COT_GPLX_KSK.map((c) => ({ ...c, dataIndex: c.key, xuat: undefined })),
     { title: "Phải thu", dataIndex: "so_tien", width: 110, align: "right", render: (v, r) => (r.bo_hoc ? (
         <div className="whitespace-nowrap leading-tight">0 đ{r.bo_hoc_so_tien_cu ? <div className="text-[11px] text-slate-400 line-through">{fmtTien(r.bo_hoc_so_tien_cu)}</div> : null}</div>
       ) : v === null ? <span className="text-slate-400">Chưa có giá</span> : <span className="whitespace-nowrap">{fmtTien(v)}</span>) },
@@ -240,7 +241,7 @@ export default function NopKeToanModal({ open, onClose, ids = [] }) {
             </div>
             <div className="p-3">
               <Table rowKey="id" size="small" columns={columns} dataSource={rows} loading={isFetching} pagination={false}
-                scroll={{ x: 1470, y: "calc(100vh - 560px)" }}
+                scroll={{ x: 1980, y: "calc(100vh - 560px)" }}
                 // bỏ học -> nền đỏ; cần bổ sung / chưa có giá -> nền cam; chưa duyệt -> nền đỏ nhạt (kể cả khi đang tích chọn)
                 rowClassName={(r) => (r.bo_hoc ? "[&>td]:!bg-red-100 hover:[&>td]:!bg-red-200" : r.hop_le ? "" : !r.da_duyet
                   ? "[&>td]:!bg-red-50 hover:[&>td]:!bg-red-100"

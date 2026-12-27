@@ -271,6 +271,17 @@ export const WEEKDAYS =["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "T
 
 export const fmtDate = (v) => (v ? dayjs(v).format("DD/MM/YYYY") : "");
 export const fmtDateTime = (v) => (v ? dayjs(v).format("HH:mm - DD/MM/YYYY") : "");
+
+// 4 cột dùng chung cho các bảng Tiếp sinh / Kế toán / Đào tạo: GPLX đã có (hạng, số, ngày cấp) + thông tin khám SK
+const khamSkText = (r) => (r.kham_suc_khoe ? `${r.kham_suc_khoe}${r.ngay_kham ? ` · ${fmtDate(r.ngay_kham)}` : ""}` : "");
+export const COT_GPLX_KSK = [
+  { key: "gplx_hang", title: "Hạng GPLX", width: 86, align: "center", render: (v) => v || "", xuat: (r) => r.gplx_hang || "" },
+  { key: "gplx_so", title: "Số GPLX", width: 120, render: (v) => <span className="whitespace-nowrap">{v || ""}</span>, xuat: (r) => r.gplx_so || "" },
+  { key: "gplx_ngay_cap", title: "Ngày cấp GPLX", width: 110, render: (v) => <span className="whitespace-nowrap">{fmtDate(v)}</span>, xuat: (r) => fmtDate(r.gplx_ngay_cap) },
+  { key: "kham_suc_khoe", title: "Khám SK", width: 190, ellipsis: { showTitle: true }, render: (_, r) => khamSkText(r), xuat: khamSkText },
+];
+/** Giá trị Excel của 4 cột trên (bảng tự dựng dữ liệu xuất) */
+export const excelGplxKsk = (r) => Object.fromEntries(COT_GPLX_KSK.map((c) => [c.title, c.xuat(r)]));
 export const fmtWait = (sec) => {
   const s = Math.max(0, Number(sec) || 0);
   const h = Math.floor(s / 3600);

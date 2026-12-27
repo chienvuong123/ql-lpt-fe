@@ -16,8 +16,9 @@ import BangGiaModal from "./BangGiaModal";
 import ChuyenHangKtModal from "./ChuyenHangKtModal";
 import ChonDauMoi from "../tiep-sinh/ChonDauMoi";
 import ChiTietHocVienModal from "./ChiTietHocVienModal";
-import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
+import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, COT_GPLX_KSK, excelGplxKsk, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
 import { tenKhoa, phieuThuHtml, inHtml } from "./phieuThu";
+import { chonCotExcel } from "../../components/chonCotExcel";
 import banner from "../../assets/ke-toan-banner.webp";
 
 // ─── Bảng màu ─────────────────────────────
@@ -224,6 +225,11 @@ function ThongTinHocVien({ id, onChanged }) {
           {/* phai_thu đã trừ chiết khấu -> đơn giá hiển thị trước chiết khấu */}
           {hs.phai_thu === null ? <span className="font-normal" style={{ color: C.sub }}>Chưa có giá</span> : fmtTien(hs.phai_thu + (Number(hs.chiet_khau) || 0))}
         </KhoaRow>
+        {hs.ts_phai_thu !== undefined && (
+          <div className="px-3.5 pb-2 pt-0.5 text-left text-[12.5px] leading-snug" style={{ color: C.sub }}>
+            Học phí theo mã {hs.ma_tinh_tien || ""} · TSHS + TSSK do Tiếp sinh thu: {fmtTien(hs.ts_phai_thu)}
+          </div>
+        )}
         <KhoaRow icon={<FaTags />} label="Chiết khấu:">
           <span className="flex items-center justify-between gap-2">
             {hs.chiet_khau > 0 ? <span style={{ color: "#A21CAF" }}>− {fmtTien(hs.chiet_khau)}</span> : <span className="font-normal" style={{ color: C.sub }}>Không</span>}
@@ -550,13 +556,14 @@ export default function PhongKeToan({ oto = false }) {
         }
       }
       if (!list.length) return message.info("Không có dữ liệu để xuất");
-      const data = list.map((r, i) => ({
+      const tatCa = list.map((r, i) => ({
         STT: i + 1,
         "Mã hồ sơ": r.ma_ho_so,
         "Họ và tên": r.ho_ten,
         CCCD: r.cccd || "",
         "Điện thoại": r.dien_thoai || "",
         Hạng: r.hang || "",
+        ...excelGplxKsk(r),
         "Năm sinh": fmtDate(r.ngay_sinh),
         "Địa chỉ": r.dia_chi || "",
         "Loại hình": r.loai_hinh || "",
@@ -572,6 +579,10 @@ export default function PhongKeToan({ oto = false }) {
         "Trạng thái": TRANG_THAI_THU[r.trang_thai_thu]?.label || "",
         "Người duyệt": r.nguoi_duyet || "",
       }));
+      hide();
+      // admin: chọn cột xuất (lưu lựa chọn cho lần sau)
+      const data = await chonCotExcel(tatCa, "ke-toan");
+      if (!data) return;
       const ws = XLSX.utils.json_to_sheet(data);
       ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
       const wb = XLSX.utils.book_new();
@@ -620,6 +631,7 @@ export default function PhongKeToan({ oto = false }) {
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 62, align: "center" },
+    ...COT_GPLX_KSK,
     {
       key: "phai_thu", title: "Phải thu", width: 130, align: "right",
       render: (v, r) => (v === null ? <span style={{ color: C.sub }}>Chưa có giá</span> : (
@@ -637,7 +649,7 @@ export default function PhongKeToan({ oto = false }) {
     { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
   ];
   const columns = [
-    ...COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => ({ ...c, always: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key })),
+    ...COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => ({ ...c, always: undefined, xuat: undefined, dataIndex: c.key === "stt" || c.key === "trang_thai" ? undefined : c.key })),
     { key: "thao_tac", title: "Thao tác", width: 96, align: "center", fixed: "right", render: (_, r) => <ThaoTacDong r={r} tp={tp} /> },
   ];
   const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);

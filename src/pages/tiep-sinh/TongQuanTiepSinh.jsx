@@ -24,7 +24,7 @@ import {
 } from "../../apis/apiTiepSinh";
 import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
-  fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
+  COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
 } from "./tiepSinhShared";
 import { printForms, mauTheoHang } from "./mauDon";
 import { chonNgayLamDon } from "./NgayLamDon";
@@ -496,6 +496,7 @@ export default function TongQuanTiepSinh() {
         ) : v;
       },
     },
+    ...COT_GPLX_KSK,
     {
       key: "phai_thu",
       title: "Phải thu",

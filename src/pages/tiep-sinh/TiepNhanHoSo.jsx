@@ -21,10 +21,10 @@ import {
 import dayjs from "dayjs";
 import {
   getChiTietHoSo, taoHoSo, capNhatHoSo, capNhatAnhHoSo, duyetHoSo, traBoSungHoSo, moLaiHoSo,
-  ghiNhanInHoSo, xoaHoSo, getDanhSachHoSo, getThongKeTiepSinh, getDauMoiTiepSinh, errMsg,
+  ghiNhanInHoSo, xoaHoSo, getDanhSachHoSo, getThongKeTiepSinh, getCauHinhTiepSinh, getDauMoiTiepSinh, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
-  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
+  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
   HoSoDetailModal, TraBoSungModal, fmtDate, fmtDateTime, toPortraitDataUrl, fileToPortraitDataUrl, taiAnhHoSo,
   DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo,
 } from "./tiepSinhShared";
@@ -167,6 +167,40 @@ function TuyenSinhCard({ hs, khoa }) {
             <Input placeholder="Nhập ghi chú (nếu có)" />
           </Form.Item>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Ô tô: "Số tiền phải thu" ở tiếp sinh = TSHS (+ TSSK khi khám theo lịch trung tâm), tính ngay theo form đang nhập.
+ * Học phí theo mã do kế toán thu -> không hiện ở đây.
+ */
+function GiaTienOto({ form, hs }) {
+  const { data } = useQuery({ queryKey: ["tiep-sinh-cau-hinh"], queryFn: getCauHinhTiepSinh, staleTime: 60000 });
+  const loai_hinh = Form.useWatch("loai_hinh", form);
+  const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
+  const loai_dau_moi = Form.useWatch("loai_dau_moi", form);
+  const dau_moi = Form.useWatch("dau_moi", form);
+  const t = tinhPhaiThu({
+    loai_hinh, kham_suc_khoe, loai_dau_moi, dau_moi, thoi_gian_khai: hs?.thoi_gian_khai,
+    tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai,
+  }, data?.data || {});
+  if (!t) return null;
+  const chiTiet = [t.phiKhac ? `TSHS ${fmtTien(t.phiKhac)}` : null, t.phiKham ? `TSSK ${fmtTien(t.phiKham)}` : null].filter(Boolean).join(" + ")
+    + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "") + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "");
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 px-3 py-2">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 text-sm font-semibold text-orange-700"><FaMoneyBillWave /> Số tiền phải thu</div>
+        {t.boHoc ? (
+          <div className="truncate text-xs text-slate-500">Học viên bỏ học</div>
+        ) : chiTiet && <div className="truncate text-xs text-slate-500">{chiTiet}</div>}
+      </div>
+      <div className="shrink-0 text-xl font-extrabold text-orange-600">
+        {t.boHoc ? fmtTien(0) : !loai_hinh ? <span className="text-sm font-semibold italic text-red-500">Chưa chọn hạng</span>
+          : t.tong === null ? <span className="text-sm font-semibold italic text-red-500">Chưa cài bảng giá (Cài đặt giá)</span>
+          : fmtTien(Math.max(0, t.conLai))}
       </div>
     </div>
   );
@@ -1356,6 +1390,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         tsEl && createPortal(
                           <>
                             <TuyenSinhCard hs={hs} khoa={daThuKt} />
+                            <GiaTienOto form={form} hs={hs} />
                             {hs && <ChietKhauNote hs={hs} className="shrink-0" />}
                           </>,
                           tsEl,

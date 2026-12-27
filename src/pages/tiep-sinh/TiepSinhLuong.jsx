@@ -25,7 +25,7 @@ import {
 } from "../../apis/apiTiepSinh";
 import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
-  fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo, LuongTsContext, useLuongOto, loaiLuong,
+  COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo, LuongTsContext, useLuongOto, loaiLuong,
 } from "./tiepSinhShared";
 import { printForms, mauTheoHang } from "./mauDon";
 import { chonNgayLamDon } from "./NgayLamDon";
@@ -539,6 +539,7 @@ function TiepSinhLuongView() {
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "dau_moi", title: "Đầu mối", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 54, align: "center" },
+    ...COT_GPLX_KSK,
     { key: "phai_thu", title: "Phải thu", width: 108, align: "right", render: (_, r) => {
       const t = tinhPhaiThu(r, cauHinh);
       return t?.boHoc ? (

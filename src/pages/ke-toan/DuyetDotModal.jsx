@@ -9,7 +9,8 @@ import {
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
 import { getKtDot, getKtChiTietDot, getKtChiTiet, ktDuyetDot, ktDuyetBoHoc, errMsg } from "../../apis/apiTiepSinh";
-import { fmtDate, fmtTien } from "../tiep-sinh/tiepSinhShared";
+import { chonCotExcel } from "../../components/chonCotExcel";
+import { COT_GPLX_KSK, excelGplxKsk, fmtDate, fmtTien } from "../tiep-sinh/tiepSinhShared";
 import { bienBanHtml } from "../tiep-sinh/bienBanNopKt";
 import { tenKhoa, phieuThuDotHtml, phieuThuDotNhieuHtml, inHtml } from "./phieuThu";
 
@@ -453,9 +454,9 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     inHtml(phieuThuDotNhieuHtml(list.map((phieu) => ({ phieu, dot: dotCua(phieu.ho_so[0]) }))));
   };
 
-  const xuatExcel = () => {
+  const xuatExcel = async () => {
     if (!all.length) return;
-    const data = (chon.length ? chon : all).map((r, i) => ({
+    const tatCa = (chon.length ? chon : all).map((r, i) => ({
       STT: i + 1,
       ...(dotId === TAT_CA ? { "Đợt gửi": dotCua(r)?.ma_dot || "" } : {}),
       "Mã hồ sơ": r.ma_ho_so,
@@ -465,6 +466,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       "Điện thoại": r.dien_thoai || "",
       "Địa chỉ": r.dia_chi || "",
       Hạng: r.hang || "",
+      ...excelGplxKsk(r),
       "Khoá học": tenKhoa(r),
       "Mã tính tiền": r.ma_tinh_tien || "",
       "Học phí theo bảng giá": r.gia_goc ?? "",
@@ -485,6 +487,9 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       "Người duyệt bỏ học": r.kt_bo_hoc_nguoi || "",
       "Ghi chú KT": r.kt_bo_hoc_ghi_chu || "",
     }));
+    // admin: chọn cột xuất (lưu lựa chọn cho lần sau)
+    const data = await chonCotExcel(tatCa, "ke-toan-dot");
+    if (!data) return;
     const ws = XLSX.utils.json_to_sheet(data);
     ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
     const wb = XLSX.utils.book_new();
@@ -498,6 +503,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     { title: "Mã hồ sơ", dataIndex: "ma_ho_so", width: 150 },
     { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
     { title: "Hạng", dataIndex: "hang", width: 64, align: "center" },
+    ...COT_GPLX_KSK.map((c) => ({ ...c, dataIndex: c.key, xuat: undefined })),
     { title: "Khóa học", width: 110, render: (_, r) => tenKhoa(r) },
     { title: "Phải thu", dataIndex: "so_tien", width: 120, align: "right", render: (v, r) => (r.bo_hoc ? (
       <div className="whitespace-nowrap leading-tight">0 đ{r.bo_hoc_so_tien_cu ? <div className="text-[11px] line-through" style={{ color: C.sub }}>{fmtTien(r.bo_hoc_so_tien_cu)}</div> : null}</div>
@@ -720,7 +726,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                   )}
                   <Table rowKey="id" size="small" columns={columns} dataSource={rowsTrang} loading={isFetching} pagination={false}
                     locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={loc === "cho_duyet" ? "Đã duyệt hết học viên trong đợt — xem tab “Phiếu thu đã thu”" : "Không có học viên"} /> }}
-                    scroll={{ x: 920 }}
+                    scroll={{ x: "max-content" }}
                     rowSelection={{ selectedRowKeys: checked, onChange: (keys) => {
                       // giữ lựa chọn của các trang khác
                       const trangIds = rowsTrang.map((r) => r.id);

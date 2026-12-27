@@ -9,7 +9,7 @@ import {
   FaUserTie, FaCar, FaArrowsRotate as FaDoiXe, FaTriangleExclamation,
 } from "react-icons/fa6";
 import { getXlDuDieuKien, getXlLop, getXlChiTietLop, xlThemVaoLop, xlBoKhoiLop, xlVaoKhoa, xlXoaLop, getOtoGiaoVien, otoLuuGiaoVien, otoThemVaoLop, errMsg } from "../../apis/apiTiepSinh";
-import { WEEKDAYS, fmtDate, fmtDateTime, useNow } from "../tiep-sinh/tiepSinhShared";
+import { WEEKDAYS, COT_GPLX_KSK, fmtDate, fmtDateTime, useNow } from "../tiep-sinh/tiepSinhShared";
 import { inHtml } from "../ke-toan/phieuThu";
 import banner from "../../assets/ke-toan-banner.webp";
 import LopModal from "./LopModal";
@@ -390,6 +390,7 @@ export default function XepLopHocVien({ oto = false }) {
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "khoa_hoc", title: "Khoá học", width: 170, ellipsis: { showTitle: true } },
     { key: "hang", title: "Hạng", width: 62, align: "center" },
+    ...COT_GPLX_KSK,
     { key: "dau_moi", title: "Đầu mối", width: 150, ellipsis: { showTitle: true } },
     { key: "co_so", title: "Cơ sở", width: 120, ellipsis: { showTitle: true } },
     { key: "thoi_gian_khai", title: "Thời gian khai", width: 140, render: (v) => nowrap(fmtDateTime(v)) },
@@ -436,7 +437,7 @@ export default function XepLopHocVien({ oto = false }) {
     });
   }
   const columns = COT.filter((c) => c.always || !cotAn.includes(c.key))
-    .map((c) => ({ ...c, always: undefined, dataIndex: ["stt", "trang_thai", "thu_hoc_phi", "gv_chon"].includes(c.key) ? undefined : c.key }));
+    .map((c) => ({ ...c, always: undefined, xuat: undefined, dataIndex: ["stt", "trang_thai", "thu_hoc_phi", "gv_chon"].includes(c.key) ? undefined : c.key }));
   const tableWidth = columns.reduce((t, c) => t + (c.width || 100), 44);
 
   const navBtn = "flex h-8 w-8 items-center justify-center rounded-md border bg-white text-[12px] transition hover:border-blue-400 disabled:cursor-not-allowed disabled:opacity-40";
