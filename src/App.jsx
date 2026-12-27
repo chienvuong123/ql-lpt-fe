@@ -422,7 +422,11 @@ function App() {
               />
               <Route
                 path="khai-giang"
-                element={<GuardedRoute path="/khai-giang" element={<KhaiGiang />} />}
+                element={<GuardedRoute path="/khai-giang" element={<KhaiGiang key="moto" />} />}
+              />
+              <Route
+                path="khai-giang-o-to"
+                element={<GuardedRoute path="/khai-giang-o-to" element={<KhaiGiang key="oto" oto />} />}
               />
               <Route
                 path="danh-sach-lop"

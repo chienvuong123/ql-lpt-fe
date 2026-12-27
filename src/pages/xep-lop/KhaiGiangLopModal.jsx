@@ -10,7 +10,10 @@ const TRONG = {
 };
 
 /** Tạo / sửa lớp khai giảng: thông tin lớp + công việc chuẩn bị */
-export default function KhaiGiangLopModal({ open, lop, goiY = {}, onClose, onSaved }) {
+const HANG_OTO = ["B", "B1", "B2", "C", "C1"];
+
+/** loai: "oto" | "moto" -> chỉ cho chọn hạng của loại xe đó (màn Khai giảng ô tô / mô tô) */
+export default function KhaiGiangLopModal({ open, lop, goiY = {}, loai, onClose, onSaved }) {
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
 
@@ -19,7 +22,8 @@ export default function KhaiGiangLopModal({ open, lop, goiY = {}, onClose, onSav
     form.setFieldsValue(lop ? { ...TRONG, ...lop, ngay_khai_giang: lop.ngay_khai_giang ? dayjs(lop.ngay_khai_giang) : null } : TRONG);
   }, [open, lop, form]);
 
-  const hangOptions = [...new Set([...HANG_OPTIONS.map((h) => h.value), "B1", "B2", "C1", "C", "D1", "D", ...(goiY.hang || [])])].map((v) => ({
+  const hangOptions = [...new Set([...HANG_OPTIONS.map((h) => h.value), "B1", "B2", "C1", "C", "D1", "D", ...(goiY.hang || [])])]
+    .filter((v) => (loai === "oto" ? HANG_OTO.includes(v) : loai === "moto" ? !HANG_OTO.includes(v) && !/^[CD]/.test(v) : true)).map((v) => ({
     value: v,
     label: HANG_OPTIONS.find((h) => h.value === v)?.label || v,
   }));

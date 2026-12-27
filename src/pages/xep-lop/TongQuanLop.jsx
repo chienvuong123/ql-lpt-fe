@@ -291,7 +291,7 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
               className="flex h-[56px] items-center justify-center gap-3 rounded-2xl border-2 bg-white font-bold"
               style={{ borderColor: "#9cc3f5", color: C.sidebar }}>
               <FaArrowLeft className="text-[18px]" />
-              <span className="flex flex-col items-start leading-tight"><span className="text-[15px]">Quay lại bước 2</span><span className="text-[12px] font-medium">(nếu cần chỉnh sửa)</span></span>
+              <span className="flex flex-col items-start leading-tight"><span className="text-[15px]">Quay lại bước 3</span><span className="text-[12px] font-medium">(nếu cần chỉnh sửa)</span></span>
             </button>
           </div>
         </div>

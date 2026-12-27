@@ -3,12 +3,13 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { Empty, Input, Modal, Progress, Select, Table, Tooltip, Upload, message } from "antd";
 import {
   FaChalkboardUser, FaRegCalendarDays, FaUsers, FaCarSide, FaCircleQuestion, FaTriangleExclamation, FaCircleXmark, FaMagnifyingGlass,
-  FaFileImport, FaFileCode, FaArrowsRotate, FaIdCard, FaPhone, FaHouse, FaUserGraduate, FaAward, FaUser,
+  FaFileImport, FaFileCode, FaArrowsRotate, FaIdCard, FaPhone, FaHouse, FaUserGraduate, FaAward, FaUser, FaUserPlus, FaPen,
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import { getGiaoVien, anhGiaoVienUrl, nhapXmlGiaoVien, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, fmtDate, useNow } from "../tiep-sinh/tiepSinhShared";
 import { C, SHADOW, HEAD, TABLE_HEAD } from "./xepLopShared";
+import GiaoVienModal from "./GiaoVienModal";
 
 const LOAI = {
   oto: { label: "GV ô tô", color: C.primary },
@@ -119,6 +120,7 @@ export default function DanhSachGiaoVien() {
   const [page, setPage] = useState({ page: 1, limit: 20 });
   const [nhapOpen, setNhapOpen] = useState(false);
   const [xem, setXem] = useState(null);
+  const [suaGv, setSuaGv] = useState({ open: false, gv: null }); // thêm (gv null) / sửa
 
   const { data: res, isLoading, isFetching } = useQuery({
     queryKey: ["giao-vien", loc, page], queryFn: () => getGiaoVien({ ...loc, search: loc.search || undefined, ...page }), placeholderData: keepPreviousData, staleTime: 0,
@@ -175,6 +177,11 @@ export default function DanhSachGiaoVien() {
             </div>
           </div>
         </div>
+        <button type="button" onClick={() => setSuaGv({ open: true, gv: null })}
+          className="flex h-11 items-center gap-2 rounded-xl border-2 bg-white px-4 text-[15px] font-bold transition hover:bg-blue-50"
+          style={{ borderColor: C.primary, color: C.primary }}>
+          <FaUserPlus /> Thêm GV lý thuyết
+        </button>
         <button type="button" onClick={() => setNhapOpen(true)}
           className="flex h-11 items-center gap-2 rounded-xl px-4 text-[15px] font-bold text-white transition hover:brightness-110"
           style={{ background: `linear-gradient(180deg, ${C.light}, ${C.primary})`, boxShadow: `0 6px 16px ${C.primary}55` }}>
@@ -239,7 +246,16 @@ export default function DanhSachGiaoVien() {
 
       <NhapXmlModal open={nhapOpen} onClose={() => setNhapOpen(false)} onDone={lamMoi} />
 
-      <Modal open={!!xem} onCancel={() => setXem(null)} footer={null} width={720} destroyOnHidden
+      <GiaoVienModal open={suaGv.open} gv={suaGv.gv} onClose={() => setSuaGv({ open: false, gv: null })}
+        onSaved={() => { setSuaGv({ open: false, gv: null }); setXem(null); lamMoi(); }} />
+
+      <Modal open={!!xem} onCancel={() => setXem(null)} width={720} destroyOnHidden
+        footer={xem ? [
+          <button key="s" type="button" onClick={() => setSuaGv({ open: true, gv: xem })}
+            className="inline-flex h-9 items-center gap-2 rounded-lg px-4 text-[14px] font-bold text-white" style={{ background: C.primary }}>
+            <FaPen /> Sửa thông tin
+          </button>,
+        ] : null}
         title={xem ? <span style={{ color: C.title }}>{xem.ho_ten} <span className="font-normal" style={{ color: C.sub }}>· Mã GV {xem.ma_gv}</span></span> : ""}>
         {xem && (
           <div className="flex flex-col gap-4 py-2 sm:flex-row">

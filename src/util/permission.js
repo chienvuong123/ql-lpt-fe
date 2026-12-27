@@ -18,7 +18,8 @@ export const PERMISSION_TREE_TEMPLATE = [
       { key: "tong-quan-dao-tao", name: "Tổng quan đào tạo & khai giảng", route: "/tong-quan-dao-tao" },
       { key: "xep-lop-hoc-vien", name: "Vào khóa mô tô (xếp lớp học viên)", route: "/xep-lop-hoc-vien" },
       { key: "xep-lop-o-to", name: "Vào khóa ô tô (xếp lớp theo GV – xe)", route: "/xep-lop-o-to" },
-      { key: "khai-giang", name: "Khai giảng khoá học", route: "/khai-giang" },
+      { key: "khai-giang", name: "Khai giảng khoá học mô tô", route: "/khai-giang" },
+      { key: "khai-giang-o-to", name: "Khai giảng khoá học ô tô", route: "/khai-giang-o-to" },
       { key: "danh-sach-giao-vien", name: "Danh sách giáo viên (nhập XML từ Sở)", route: "/danh-sach-giao-vien" },
       { key: "danh-sach-xe", name: "Danh sách xe", route: "/danh-sach-xe" },
       { key: "quan-ly-uy-quyen", name: "Ủy quyền xe", route: "/quan-ly-uy-quyen" },
@@ -212,6 +213,7 @@ const getDefaultPermission = (roleId, path, action) => {
 const ROUTE_O_TO_THEO = {
   "/tiep-nhan-ho-so-o-to": "/tiep-nhan-ho-so",
   "/ke-toan-o-to": "/ke-toan",
+  "/khai-giang-o-to": "/khai-giang",
 };
 
 export const checkPermission = (path, action) => {

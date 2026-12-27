@@ -118,7 +118,9 @@ function CongViec({ cv, onToggle, khoa }) {
   );
 }
 
-export default function KhaiGiang() {
+/** Khai giảng — tách 2 màn: Mô-tô (/khai-giang) và Ô-tô (oto, /khai-giang-o-to); số liệu chỉ tính lớp của loại xe đó */
+export default function KhaiGiang({ oto = false }) {
+  const loai = oto ? "oto" : "moto";
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useNow();
@@ -131,7 +133,7 @@ export default function KhaiGiang() {
   const [dangKg, setDangKg] = useState(false);
 
   const { data: res, isLoading, isFetching } = useQuery({
-    queryKey: ["kg-lop", loc], queryFn: () => getKgLop({ ...loc, search: loc.search || undefined }), staleTime: 0, refetchInterval: 30000, placeholderData: keepPreviousData,
+    queryKey: ["kg-lop", loai, loc], queryFn: () => getKgLop({ ...loc, loai, search: loc.search || undefined }), staleTime: 0, refetchInterval: 30000, placeholderData: keepPreviousData,
   });
   const dd = res?.data;
   const tatCa = useMemo(() => dd?.data || [], [dd]);
@@ -234,7 +236,7 @@ export default function KhaiGiang() {
             <FaGraduationCap />
           </span>
           <div>
-            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Khai giảng khóa học</div>
+            <div className="text-[26px] font-extrabold leading-tight" style={{ color: C.title }}>Khai giảng khóa học {oto ? "ô tô" : "mô tô"}</div>
             <div className="text-[15px]" style={{ color: C.text }}>Quản lý danh sách lớp và tổ chức khai giảng</div>
           </div>
         </div>
@@ -414,7 +416,7 @@ export default function KhaiGiang() {
         </div>
       </div>
 
-      <KhaiGiangLopModal open={modal.open} lop={modal.lop} goiY={goiY} onClose={() => setModal({ open: false, lop: null })}
+      <KhaiGiangLopModal open={modal.open} lop={modal.lop} goiY={goiY} loai={loai} onClose={() => setModal({ open: false, lop: null })}
         onSaved={(l) => { setModal({ open: false, lop: null }); if (l?.id) { setChonId(l.id); setTab(l.trang_thai_kg); } lamMoi(); }} />
     </div>
   );

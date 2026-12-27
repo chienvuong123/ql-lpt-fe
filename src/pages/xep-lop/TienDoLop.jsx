@@ -17,6 +17,7 @@ import banner from "../../assets/ke-toan-banner.webp";
 import NhomModal from "./NhomModal";
 import TongQuanLop from "./TongQuanLop";
 import GhepNhomView from "./GhepNhomView";
+import LyThuyetView from "./LyThuyetView";
 import ThayHocVienModal from "./ThayHocVienModal";
 import { baoCaoLopHtml, dsBaoCao } from "./baoCaoLop";
 import { C, SHADOW, HEAD, tenLop } from "./xepLopShared";
@@ -94,7 +95,7 @@ export default function TienDoLop() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const now = useNow();
-  const refs = { s1: useRef(null), s2: useRef(null), s3: useRef(null), s4: useRef(null) };
+  const refs = { s1: useRef(null), s2: useRef(null), s3: useRef(null), s4: useRef(null), s5: useRef(null) };
   const [loc, setLoc] = useState({ search: "", co_so: undefined, hang: undefined, nhom: undefined });
   const [page, setPage] = useState({ page: 1, limit: 8 });
   const [checked, setChecked] = useState([]);
@@ -121,7 +122,7 @@ export default function TienDoLop() {
   useEffect(() => { setGhiChu(lop?.ghi_chu_tien_do || ""); }, [lop?.id, lop?.ghi_chu_tien_do]);
   // Mở lớp đã xác thực -> vào thẳng tổng quan
   useEffect(() => {
-    if (lop && view === null) setView(lop.xac_thuc_at ? "tong_quan" : (ct.nhom || []).length ? "b2" : "b1");
+    if (lop && view === null) setView(lop.xac_thuc_at ? "tong_quan" : !(ct.nhom || []).length ? "b1" : !lop.gv_ly_thuyet ? "lt" : "b2");
   }, [lop, view, ct]);
 
   const hv = useMemo(() => ct?.hoc_vien || [], [ct]);
@@ -164,22 +165,25 @@ export default function TienDoLop() {
   const conLai = tq.tong_hv - tq.da_ghep;
   const pct = tq.tong_hv ? Math.round((tq.da_ghep / tq.tong_hv) * 100) : 0;
   const nhomDu = nhom.length > 0 && conLai === 0 && nhom.every((n) => n.giao_vien && (n.xe || !ct.bat_buoc_xe) && (n.xe_b1 || !canB1));
+  const ltDu = !!lop.gv_ly_thuyet; // lý thuyết: 1 giáo viên phụ trách cả lớp
   const buoc = [
     hv.length ? "xong" : "dang",
+    ltDu ? "xong" : hv.length ? "dang" : "cho",
     nhomDu ? "xong" : hv.length ? "dang" : "cho",
-    daXacThuc ? "xong" : nhomDu || view === "tong_quan" ? "dang" : "cho",
+    daXacThuc ? "xong" : (nhomDu && ltDu) || view === "tong_quan" ? "dang" : "cho",
     daXacThuc ? "xong" : "cho",
   ];
-  // Đang ở màn làm việc thì bước 3 chưa "đang"; ở màn tổng quan thì bước 1–2 hiện như đã qua
-  if (view !== "tong_quan" && buoc[2] === "dang") buoc[2] = "cho";
-  const buocXem = view === "tong_quan" ? (daXacThuc ? 3 : 2) : view === "b2" ? 1 : 0;
-  // Mỗi bước là 1 màn riêng: 1 = danh sách học viên, 2 = ghép giáo viên – xe, 3/4 = tổng quan
+  // Đang ở màn làm việc thì bước 4 chưa "đang"; ở màn tổng quan thì bước 1–3 hiện như đã qua
+  if (view !== "tong_quan" && buoc[3] === "dang") buoc[3] = "cho";
+  const buocXem = view === "tong_quan" ? (daXacThuc ? 4 : 3) : view === "b2" ? 2 : view === "lt" ? 1 : 0;
+  // Mỗi bước là 1 màn riêng: 1 = danh sách học viên, 2 = lý thuyết, 3 = thực hành (ghép GV – xe), 4/5 = tổng quan
   const cuon = (k) => {
-    setView(k === "s1" ? "b1" : k === "s2" ? "b2" : "tong_quan");
+    setView(k === "s1" ? "b1" : k === "s2" ? "lt" : k === "s3" ? "b2" : "tong_quan");
     refs.s1.current?.closest(".ant-layout-content, main")?.scrollTo?.({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
   const soThang = lop.ngay_khai_giang && lop.ngay_ket_thuc ? (dayjs(lop.ngay_ket_thuc).diff(dayjs(lop.ngay_khai_giang), "day") / 30).toFixed(1).replace(".0", "") : null;
+  const trangKg = ["B", "B1", "B2", "C", "C1"].includes(String(lop.hang || "").toUpperCase()) ? "/khai-giang-o-to" : "/khai-giang";
   const ttLop = daXacThuc ? { label: "Đã xác thực", bg: "#DCF5E5", color: C.success } : lop.khai_giang_at ? { label: "Đang triển khai", bg: "#DCF5E5", color: C.success } : { label: "Chưa khai giảng", bg: "#FFEBD6", color: "#E8730C" };
 
   const tuDong = () => goi(() => tdTuDongGhep(lopId), "Đã ghép đề xuất — kiểm tra lại giáo viên / xe từng nhóm");
@@ -327,7 +331,7 @@ export default function TienDoLop() {
   );
 
   return (
-    <div className="relative -m-4 flex min-h-[calc(100vh-64px)] flex-col gap-3.5 overflow-hidden px-4 pb-5 pt-3 sm:px-5"
+    <div className="relative -m-4 flex min-h-[calc(100vh-64px)] flex-col gap-3.5 overflow-x-hidden px-4 pb-24 pt-3 sm:px-5"
       style={{ background: `linear-gradient(180deg, ${C.bg} 0%, ${C.bg2} 45%, ${C.bg} 100%)` }}>
       <img src={banner} alt="" aria-hidden
         className="pointer-events-none absolute -top-[4px] left-1/2 hidden h-[128px] w-auto max-w-none -translate-x-1/2 select-none lg:block"
@@ -337,7 +341,7 @@ export default function TienDoLop() {
       <div className="relative flex min-h-[64px] flex-wrap items-center gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <Tooltip title="Quay lại Khai giảng">
-            <button type="button" onClick={() => navigate("/khai-giang")} aria-label="Quay lại"
+            <button type="button" onClick={() => navigate(trangKg)} aria-label="Quay lại"
               className="flex h-[58px] w-[58px] items-center justify-center rounded-full bg-white text-[24px]" style={{ boxShadow: SHADOW, color: C.primary }}>
               <FaHouse />
             </button>
@@ -347,7 +351,7 @@ export default function TienDoLop() {
             <div className="text-[15px]" style={{ color: C.text }}>Theo dõi, phân công giáo viên – xe và quản lý lớp học</div>
           </div>
         </div>
-        <button type="button" onClick={() => navigate("/khai-giang")} className="flex h-10 items-center gap-2 rounded-xl border bg-white px-4 text-[14px] font-semibold"
+        <button type="button" onClick={() => navigate(trangKg)} className="flex h-10 items-center gap-2 rounded-xl border bg-white px-4 text-[14px] font-semibold"
           style={{ borderColor: C.border, color: C.sidebar }}>
           <FaArrowLeft /> Khai giảng
         </button>
@@ -364,12 +368,13 @@ export default function TienDoLop() {
       <div className="relative flex items-start">
         {[
           { k: "s1", title: "Danh sách học viên", sub: "đã được lựa chọn" },
-          { k: "s2", title: "Ghép GV - Xe", sub: `(${ct.hv_moi_nhom} học viên/1 GV-Xe)` },
-          { k: "s3", title: "Tổng quan khóa học", sub: "và biên bản báo cáo" },
-          { k: "s4", title: "Xác thực và gửi Cục", sub: "(in báo cáo)" },
+          { k: "s2", title: "Lý thuyết", sub: "(1 GV phụ trách cả lớp)" },
+          { k: "s3", title: "Thực hành: ghép GV - Xe", sub: `(${ct.hv_moi_nhom} học viên/1 GV-Xe)` },
+          { k: "s4", title: "Tổng quan khóa học", sub: "và biên bản báo cáo" },
+          { k: "s5", title: "Xác thực và gửi Cục", sub: "(in báo cáo)" },
         ].map((b, i) => (
           <Buoc key={b.k} so={i + 1} title={b.title} sub={b.sub} trangThai={buoc[i]} chon={i === buocXem} onClick={() => cuon(b.k)}
-            trai={i > 0 ? noiTrai(buoc[i - 1], buoc[i]) : null} phai={i < 3 ? noiPhai(buoc[i], buoc[i + 1]) : null} />
+            trai={i > 0 ? noiTrai(buoc[i - 1], buoc[i]) : null} phai={i < 4 ? noiPhai(buoc[i], buoc[i + 1]) : null} />
         ))}
       </div>
 
@@ -426,8 +431,8 @@ export default function TienDoLop() {
             <span className="flex items-center gap-3">
               <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[15px] font-extrabold" style={{ color: C.sidebar }}>2</span>
               <span className="leading-tight">
-                <span className="block text-[17px] font-bold">Tiếp tục: Ghép giáo viên – xe</span>
-                <span className="block text-[13px] opacity-90">Chia {tq.tong_hv} học viên thành nhóm {ct.hv_moi_nhom} người, mỗi nhóm 1 giáo viên – 1 xe{canB1 ? " (+ xe B1)" : ""}</span>
+                <span className="block text-[17px] font-bold">Tiếp tục: Lý thuyết</span>
+                <span className="block text-[13px] opacity-90">Chọn 1 giáo viên lý thuyết phụ trách cả lớp ({tq.tong_hv} học viên) + phòng học</span>
               </span>
             </span>
             <FaChevronRight className="text-[20px]" />
@@ -477,12 +482,14 @@ export default function TienDoLop() {
 
         </div>
       </div>
+      ) : view === "lt" ? (
+        <LyThuyetView ct={ct} goiY={goiY} onLamMoi={lamMoi} onQuayLai={() => cuon("s1")} onTiep={() => cuon("s3")} onXemChiTiet={() => setChiTietOpen(true)} />
       ) : view === "b2" ? (
         <GhepNhomView ct={ct} goiY={goiY} goiYB1={goiYB1} busy={busy} isFetching={isFetching} onTuDong={tuDong} onLamMoi={lamMoi}
           onSuaNhom={(n) => setNhomModal({ open: true, nhom: n })} onThemNhom={(preset) => setNhomModal({ open: true, nhom: preset })}
-          onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onQuayLai={() => cuon("s1")} onTiep={() => cuon("s3")} onXemChiTiet={() => setChiTietOpen(true)} />
+          onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onQuayLai={() => cuon("s2")} onTiep={() => cuon("s4")} onXemChiTiet={() => setChiTietOpen(true)} />
       ) : (
-        <TongQuanLop ct={ct} ghiChu={ghiChu} setGhiChu={setGhiChu} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s2")}
+        <TongQuanLop ct={ct} ghiChu={ghiChu} setGhiChu={setGhiChu} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s3")}
           onLuuGhiChu={() => ghiChu !== (lop.ghi_chu_tien_do || "") && luuThongTin({ ghi_chu_tien_do: ghiChu })} />
       )}
 

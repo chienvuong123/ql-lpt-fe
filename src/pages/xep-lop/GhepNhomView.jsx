@@ -90,7 +90,7 @@ function TheNhom({ n, hv, ct, khoa, onSua, onXem, onXoa }) {
   );
 }
 
-/** Bước 2 — Ghép giáo viên – xe: thẻ nhóm trực quan + giáo viên / xe còn trống */
+/** Bước 3 — Thực hành: ghép giáo viên – xe: thẻ nhóm trực quan + giáo viên / xe còn trống */
 export default function GhepNhomView({ ct, goiY, goiYB1, busy, isFetching, onTuDong, onSuaNhom, onThemNhom, onXoaNhom, onXemNhom, onLamMoi, onQuayLai, onTiep, onXemChiTiet }) {
   const { lop, nhom, hoc_vien: hv, tong_quan: tq } = ct;
   const khoa = !!lop.xac_thuc_at;
@@ -232,7 +232,7 @@ export default function GhepNhomView({ ct, goiY, goiYB1, busy, isFetching, onTuD
             }>
               Danh sách nhóm học <span className="font-medium">({nhom.length} nhóm, mỗi nhóm {ct.hv_moi_nhom} học viên{conLai ? ` · còn ${conLai} HV chưa ghép` : ""})</span>
             </Head>
-            <div className="max-h-[calc(100vh-330px)] min-h-[300px] overflow-y-auto p-3">
+            <div className="min-h-[300px] p-3">
               {nhomLoc.length ? (
                 <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
                   {nhomLoc.map((n) => (
@@ -268,7 +268,7 @@ export default function GhepNhomView({ ct, goiY, goiYB1, busy, isFetching, onTuD
         </button>
         <button type="button" onClick={onTiep} className={`${btn} text-white hover:brightness-105`}
           style={{ background: `linear-gradient(110deg, ${C.sidebar}, ${C.primary})`, boxShadow: "0 6px 16px rgba(8,120,249,0.3)" }}>
-          <FaCheck /> {xongGhep ? "Hoàn tất ghép nhóm và chuyển sang bước 3" : "Chuyển sang bước 3"} <FaArrowRight />
+          <FaCheck /> {xongGhep ? "Hoàn tất ghép nhóm và chuyển sang bước 4" : "Chuyển sang bước 4"} <FaArrowRight />
         </button>
       </div>
     </div>

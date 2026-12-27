@@ -124,6 +124,10 @@ export const themBangGia = (body) => unwrap(api.post("/ke-toan/bang-gia", body))
 export const suaBangGia = (id, body) => unwrap(api.put(`/ke-toan/bang-gia/${id}`, body));
 export const xoaBangGia = (id) => unwrap(api.delete(`/ke-toan/bang-gia/${id}`));
 export const getGiaoVien = (params) => unwrap(api.get("/giao-vien", { params }));
+/** Thêm / sửa giáo viên trên phần mềm (ngoài file XML của Sở) */
+export const getMaLpTiepTheo = () => unwrap(api.get("/giao-vien/ma-lp-tiep-theo"));
+export const themGiaoVien = (body) => unwrap(api.post("/giao-vien", body));
+export const suaGiaoVien = (id, body) => unwrap(api.put(`/giao-vien/${id}`, body));
 export const anhGiaoVienUrl = (id, v) => `${baseURL}/tiep-sinh/giao-vien/${id}/anh${v ? `?v=${encodeURIComponent(v)}` : ""}`;
 export const nhapXmlGiaoVien = (file, onProgress) => {
   const fd = new FormData();
@@ -162,6 +166,8 @@ export const getTdGoiY = (hang) => unwrap(api.get("/tien-do/goi-y", { params: { 
 export const tdLuuThongTin = (id, body) => unwrap(api.put(`/tien-do/lop/${id}`, body));
 export const tdTaoNhom = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/nhom`, body));
 export const tdSuaNhom = (id, nhomId, body) => unwrap(api.put(`/tien-do/lop/${id}/nhom/${nhomId}`, body));
+/** Lý thuyết: 1 giáo viên phụ trách cả lớp { gv_ly_thuyet, phong_hoc } */
+export const tdLyThuyet = (id, body) => unwrap(api.put(`/tien-do/lop/${id}/ly-thuyet`, body));
 export const tdXoaNhom = (id, nhomId) => unwrap(api.delete(`/tien-do/lop/${id}/nhom/${nhomId}`));
 export const tdGanNhom = (id, ids, nhomId) => unwrap(api.post(`/tien-do/lop/${id}/gan-nhom`, { ids, nhom_id: nhomId || null }));
 export const tdTuDongGhep = (id) => unwrap(api.post(`/tien-do/lop/${id}/tu-dong-ghep`));
