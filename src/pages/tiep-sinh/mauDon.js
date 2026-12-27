@@ -19,7 +19,23 @@ export const MAU_DON = [
 /** Mặc định in đủ 4 phiếu (đúng thứ tự) */
 export const mauTheoHang = () => MAU_DON.map((m) => m.key);
 
-const sapXep = (keys) => MAU_DON.map((m) => m.key).filter((k) => keys.includes(k));
+// mẫu dựng sẵn theo thứ tự cố định; mẫu trong thư mục ("f:<tên file>") theo thứ tự đã chọn
+const sapXep = (keys) => [...MAU_DON.map((m) => m.key).filter((k) => keys.includes(k)), ...keys.filter((k) => k.startsWith("f:"))];
+
+/**
+ * Biểu mẫu in cho 1 hồ sơ: luồng của HV đã chọn thư mục biểu mẫu -> các file Word trong thư mục
+ * (bỏ mẫu ghi hạng khác hạng HV); chưa chọn -> 4 mẫu dựng sẵn.
+ * Trả về { thu_muc: tên thư mục | null, ds: [{ key, ten, chi_hang }] }
+ */
+export async function dsMauIn(hs) {
+  const r = await axios.get(`${baseURL}/tiep-sinh/bieu-mau`, { params: { ho_so: hs.id, t: Date.now() } });
+  const d = r.data?.data || {};
+  if (!d.co_thu_muc) return { thu_muc: null, ds: MAU_DON };
+  if (d.loi) throw new Error(d.loi);
+  return { thu_muc: d.ten_thu_muc || "", ds: (d.mau || []).filter((m) => m.hop).map((m) => ({ key: `f:${m.file}`, ten: m.ten, chi_hang: m.chi_hang })) };
+}
+/** Bộ mẫu in mặc định của hồ sơ (chọn hết) */
+export const mauMacDinh = async (hs) => (await dsMauIn(hs)).ds.map((m) => m.key);
 
 /** Ngày làm đơn in trên phiếu xác nhận / đơn đề nghị / đơn tự học: mặc định ngày học viên khai hồ sơ */
 export const ngayLamDonMacDinh = (hs) => {
@@ -29,7 +45,11 @@ export const ngayLamDonMacDinh = (hs) => {
 const ngayLamDon = (hs) => (hs.ngay_lam_don ? dayjs(hs.ngay_lam_don) : ngayLamDonMacDinh(hs));
 
 function taiDocx(id, key, ngay) {
-  return axios.get(`${baseURL}/tiep-sinh/ho-so/${id}/mau-don/${key}`, { responseType: "blob", params: ngay ? { ngay } : undefined });
+  const file = key.startsWith("f:") ? key.slice(2) : undefined;
+  return axios.get(`${baseURL}/tiep-sinh/ho-so/${id}/mau-don/${file ? "file" : key}`, {
+    responseType: "blob",
+    params: { ...(ngay ? { ngay } : {}), ...(file ? { file } : {}) },
+  });
 }
 
 // ─── Đơn đề nghị (HTML) ─────────────────────────────
@@ -188,8 +208,9 @@ export const PRINT_CSS = `
   .mau-don > div.mau-html:last-child > section.docx:last-child { page-break-after: auto; break-after: auto; }
 `;
 
-/** In các mẫu đã điền bằng iframe ẩn (không bị chặn popup) */
+/** In các mẫu đã điền bằng iframe ẩn (không bị chặn popup); không truyền keys -> in bộ mẫu mặc định của hồ sơ */
 export async function printForms(hs, keys) {
+  if (!keys) keys = await mauMacDinh(hs);
   const iframe = document.createElement("iframe");
   iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";
   document.body.appendChild(iframe);
@@ -217,7 +238,7 @@ export async function downloadWord(id, key, ngay) {
   const res = await taiDocx(id, key, ngay);
   const cd = res.headers["content-disposition"] || "";
   const m = cd.match(/filename\*=UTF-8''([^;]+)/);
-  const name = m ? decodeURIComponent(m[1]) : `${key}.docx`;
+  const name = m ? decodeURIComponent(m[1]) : key.startsWith("f:") ? key.slice(2) : `${key}.docx`;
   const url = URL.createObjectURL(res.data);
   const a = document.createElement("a");
   a.href = url;

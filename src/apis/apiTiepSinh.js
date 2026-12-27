@@ -172,7 +172,9 @@ export const tdDieuChinhHv = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/h
 export const xlGuiKeToan = (body) => unwrap(api.post("/xep-lop/gui-ke-toan", body));
 export const tdXacThuc = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/xac-thuc`, { huy }));
 
-// Cài đặt đường dẫn biểu mẫu in (thư mục / từng file trên máy chủ) — chỉ admin
-export const getCaiDatBieuMau = () => unwrap(api.get("/bieu-mau"));
-export const quetThuMucBieuMau = (thu_muc) => unwrap(api.post("/bieu-mau/quet", { thu_muc }));
-export const luuCaiDatBieuMau = (body) => unwrap(api.put("/bieu-mau", body));
+// Bộ biểu mẫu in theo thư mục (mỗi luồng Mô-tô / Ô-tô 1 thư mục) — tải lên / bỏ: chỉ admin
+/** params: { luong: "moto" | "oto" } hoặc { ho_so: id } */
+export const getBieuMau = (params) => unwrap(api.get("/bieu-mau", { params }));
+/** Tải thư mục biểu mẫu lên máy chủ: { luong, ten_thu_muc, files: [{ ten, data (base64) }] } */
+export const taiLenThuMucBieuMau = (body) => unwrap(api.post("/bieu-mau/tai-len", body));
+export const boThuMucBieuMau = (luong) => unwrap(api.delete("/bieu-mau", { params: { luong } }));

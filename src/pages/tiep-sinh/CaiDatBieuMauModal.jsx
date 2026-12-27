@@ -1,110 +1,121 @@
-import { useEffect, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, AutoComplete, Button, Input, Modal, Spin, Tag, Tooltip, message } from "antd";
-import { FaFolderOpen, FaMagnifyingGlass } from "react-icons/fa6";
-import { getCaiDatBieuMau, quetThuMucBieuMau, luuCaiDatBieuMau, errMsg } from "../../apis/apiTiepSinh";
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Button, Modal, Popconfirm, Spin, Table, Tag, message } from "antd";
+import { FaFolderOpen, FaRotateLeft } from "react-icons/fa6";
+import { getBieuMau, taiLenThuMucBieuMau, boThuMucBieuMau, errMsg } from "../../apis/apiTiepSinh";
 
-const NGUON = {
-  rieng: { color: "blue", text: "File đã chọn" },
-  thu_muc: { color: "cyan", text: "Thư mục đã cài" },
-  mac_dinh: { color: "default", text: "Thư mục mặc định" },
-  goc: { color: "default", text: "Mẫu gốc" },
-};
+// Đọc file thành base64 (bỏ tiền tố data:...;base64,)
+const docBase64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(",")[1] || "");
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(file);
+});
+
+const TEN_LUONG = { moto: "Mô-tô", oto: "Ô-tô" };
 
 /**
- * Cài đặt nơi lấy biểu mẫu in: 1 thư mục trên máy chủ + chọn file cho từng mẫu (tên file trong thư mục hoặc đường dẫn đầy đủ).
- * Sửa file Word ở đó -> lần in sau dùng nội dung mới.
+ * Cài đặt biểu mẫu in của 1 luồng (Mô-tô / Ô-tô): chọn thư mục trên máy -> mọi file Word trong thư mục là 1 biểu mẫu in,
+ * phần mềm tự điền thông tin học viên. Tên file có "hạng ..." -> chỉ in cho học viên hạng đó.
  */
-export default function CaiDatBieuMauModal({ open, onClose, onSaved }) {
-  const qc = useQueryClient();
-  const { data, isFetching, refetch } = useQuery({ queryKey: ["bieu-mau-cai-dat"], queryFn: getCaiDatBieuMau, enabled: open, staleTime: 0 });
+export default function CaiDatBieuMauModal({ open, onClose, onSaved, luong = "moto" }) {
+  const { data, isFetching, refetch } = useQuery({
+    queryKey: ["bieu-mau-luong", luong],
+    queryFn: () => getBieuMau({ luong }),
+    enabled: open,
+    staleTime: 0,
+  });
   const cd = data?.data;
-  const [thuMuc, setThuMuc] = useState("");
-  const [chon, setChon] = useState({});
-  const [dsFile, setDsFile] = useState([]);
-  const [quet, setQuet] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [dangLam, setDangLam] = useState(false);
+  const inputRef = useRef(null);
 
-  useEffect(() => {
-    if (!cd) return;
-    setThuMuc(cd.thu_muc || "");
-    setChon(Object.fromEntries(cd.mau.map((m) => [m.ma, m.chon || ""])));
-    setDsFile(cd.ds_file || []);
-  }, [cd]);
-
-  const quetThuMuc = async () => {
-    if (!thuMuc.trim()) return message.warning("Nhập đường dẫn thư mục");
-    setQuet(true);
+  // Chọn thư mục trên máy (như upload): tải các file Word ở cấp đầu thư mục lên máy chủ
+  const chonThuMuc = async (e) => {
+    const all = [...(e.target.files || [])];
+    e.target.value = ""; // chọn lại cùng thư mục vẫn tải lại
+    if (!all.length) return;
+    const goc = (all[0].webkitRelativePath || "").split("/")[0] || "bieu-mau";
+    const ds = all.filter((f) => {
+      const parts = (f.webkitRelativePath || f.name).split("/");
+      return parts.length <= 2 && /\.docx$/i.test(f.name) && !f.name.startsWith("~$");
+    });
+    if (!ds.length) return message.warning(`Thư mục “${goc}” không có file Word (.docx)`);
+    if (ds.reduce((t, f) => t + f.size, 0) > 7 * 1024 * 1024) return message.warning("Các file Word trong thư mục quá lớn (tối đa 7MB)");
+    setDangLam(true);
     try {
-      const r = await quetThuMucBieuMau(thuMuc.trim());
-      const ds = r?.data?.ds_file || [];
-      setDsFile(ds);
-      message.success(ds.length ? `Tìm thấy ${ds.length} file Word` : "Thư mục không có file Word (.docx)");
-    } catch (e) {
-      message.error(errMsg(e, "Không quét được thư mục"));
+      const files = await Promise.all(ds.map(async (f) => ({ ten: f.name, data: await docBase64(f) })));
+      await taiLenThuMucBieuMau({ luong, ten_thu_muc: goc, files });
+      await refetch();
+      onSaved?.();
+      message.success(`Đã lấy ${ds.length} biểu mẫu từ thư mục “${goc}”`);
+    } catch (err) {
+      message.error(errMsg(err, "Tải thư mục lên thất bại"));
     } finally {
-      setQuet(false);
+      setDangLam(false);
     }
   };
 
-  const luu = async () => {
-    setSaving(true);
+  const boThuMuc = async () => {
+    setDangLam(true);
     try {
-      await luuCaiDatBieuMau({ thu_muc: thuMuc.trim(), file: chon });
-      message.success("Đã lưu — lần in sau lấy biểu mẫu theo đường dẫn mới");
-      qc.invalidateQueries({ queryKey: ["bieu-mau-cai-dat"] });
+      await boThuMucBieuMau(luong);
       await refetch();
       onSaved?.();
-    } catch (e) {
-      message.error(errMsg(e, "Lưu cài đặt thất bại"));
+      message.success("Đã bỏ thư mục, dùng lại mẫu mặc định");
+    } catch (err) {
+      message.error(errMsg(err, "Bỏ thư mục thất bại"));
     } finally {
-      setSaving(false);
+      setDangLam(false);
     }
   };
 
   return (
-    <Modal open={open} onCancel={onClose} width={860} destroyOnHidden
-      title={<span className="flex items-center gap-2"><FaFolderOpen className="text-amber-500" /> Cài đặt biểu mẫu in</span>}
-      footer={[
-        <Button key="huy" onClick={onClose}>Đóng</Button>,
-        <Button key="luu" type="primary" loading={saving} onClick={luu}>Lưu cài đặt</Button>,
-      ]}>
-      <Spin spinning={isFetching && !cd}>
-        <Alert type="info" showIcon className="!mb-3 text-[13px]"
-          message={<>
-            Đường dẫn là thư mục / file trên <b>máy chủ chạy phần mềm</b>. Sửa file Word ở đó rồi lưu, lần in sau dùng nội dung mới (không cần cài lại).
-            Giữ nguyên chữ đầu các dòng tự điền (vd “Họ và tên học viên:”, “Tôi là:”, “BÊN B:”) để phần mềm điền dữ liệu.
-          </>} />
-        <div className="mb-1 text-[13px] font-semibold text-slate-700">Thư mục biểu mẫu</div>
-        <div className="flex gap-2">
-          <Input value={thuMuc} onChange={(e) => setThuMuc(e.target.value)} onPressEnter={quetThuMuc} allowClear
-            placeholder={`vd C:\\Users\\Admin\\Desktop\\Biểu mẫu hồ sơ — để trống: dùng ${cd?.thu_muc_mac_dinh || "thư mục mặc định"}`} />
-          <Button icon={<FaMagnifyingGlass />} loading={quet} onClick={quetThuMuc}>Quét thư mục</Button>
-        </div>
-        {cd?.loi_thu_muc && <div className="mt-1 text-[12.5px] text-red-500">{cd.loi_thu_muc}</div>}
-
-        <div className="mt-4 overflow-hidden rounded-lg border border-slate-200">
-          <div className="grid grid-cols-[230px_1fr_150px] bg-slate-50 px-3 py-2 text-[12.5px] font-semibold text-slate-600">
-            <span>Biểu mẫu</span><span>File sử dụng</span><span>Đang lấy từ</span>
+    <Modal open={open} onCancel={onClose} title={`Cài đặt biểu mẫu in — ${TEN_LUONG[luong] || luong}`} width={760}
+      footer={<Button onClick={onClose}>Đóng</Button>} destroyOnHidden>
+      <input ref={inputRef} type="file" hidden aria-label="Chọn thư mục biểu mẫu" webkitdirectory="" directory="" multiple onChange={chonThuMuc} />
+      <Spin spinning={isFetching || dangLam}>
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-slate-600">Thư mục biểu mẫu:</span>
+            {cd?.co_thu_muc
+              ? <Tag color="blue" className="!m-0 text-sm">{cd.ten_thu_muc}</Tag>
+              : <Tag className="!m-0">Chưa chọn — đang dùng mẫu mặc định</Tag>}
+            <span className="ml-auto flex gap-2">
+              <Button type="primary" icon={<FaFolderOpen />} onClick={() => inputRef.current?.click()}>
+                {cd?.co_thu_muc ? "Chọn lại thư mục" : "Chọn thư mục"}
+              </Button>
+              {cd?.co_thu_muc && (
+                <Popconfirm title="Bỏ thư mục này và in bằng mẫu mặc định?" okText="Bỏ" cancelText="Không" onConfirm={boThuMuc}>
+                  <Button icon={<FaRotateLeft />}>Dùng mẫu mặc định</Button>
+                </Popconfirm>
+              )}
+            </span>
           </div>
-          {(cd?.mau || []).map((m) => (
-            <div key={m.ma} className="grid grid-cols-[230px_1fr_150px] items-center gap-2 border-t border-slate-100 px-3 py-2">
-              <span className="text-[13.5px] font-medium">{m.ten}</span>
-              <AutoComplete value={chon[m.ma] || ""} onChange={(v) => setChon((c) => ({ ...c, [m.ma]: v }))} allowClear
-                options={dsFile.map((f) => ({ value: f }))}
-                filterOption={(inp, o) => o.value.toLowerCase().includes(String(inp).toLowerCase())}
-                placeholder={`Mặc định: ${m.file_goc}`} />
-              <Tooltip title={m.duong_dan}>
-                <span className="flex flex-wrap items-center gap-1">
-                  <Tag color={NGUON[m.nguon]?.color} className="!m-0">{NGUON[m.nguon]?.text || m.nguon}</Tag>
-                  {m.khac_goc && <Tag color="orange" className="!m-0">Đã sửa</Tag>}
-                </span>
-              </Tooltip>
+          {cd?.loi && <Alert type="error" showIcon message={cd.loi} />}
+          {cd?.co_thu_muc && (
+            <Table size="small" rowKey="file" pagination={false} dataSource={cd.mau || []}
+              locale={{ emptyText: "Thư mục không có file Word" }}
+              columns={[
+                { title: "#", width: 40, render: (_, __, i) => i + 1 },
+                {
+                  title: "Biểu mẫu", dataIndex: "ten",
+                  render: (v, r) => <div><div className="font-medium">{v}</div><div className="text-xs text-slate-400">{r.file}</div></div>,
+                },
+                {
+                  title: "In cho", dataIndex: "chi_hang", width: 150,
+                  render: (v) => (v ? <Tag color="purple">Hạng {v}</Tag> : <Tag color="green">Mọi học viên</Tag>),
+                },
+              ]} />
+          )}
+          <Alert type="info" showIcon message={
+            <div className="text-[13px] leading-6">
+              Mỗi file Word (.docx) trong thư mục là 1 biểu mẫu in của luồng {TEN_LUONG[luong]}, in theo thứ tự tên file.
+              Phần mềm tự điền vào chỗ chấm sau các nhãn như “Họ và tên”, “Số CCCD”, “Cấp ngày”, “Ngày sinh”, “Địa chỉ”, “Điện thoại”,
+              “Số GPLX”, “Hạng”, “Học phí”, “Bằng chữ”, “Hải Phòng, ngày … tháng … năm …” và tích ô Khám sức khoẻ / hạng đăng ký.
+              Tên file có chữ “hạng …” (vd “HĐ đào tạo - hạng C1”) thì chỉ in cho học viên hạng đó.
+              <br />Sửa file trên máy xong, bấm <b>Chọn lại thư mục</b> để cập nhật.
             </div>
-          ))}
-        </div>
-        <div className="mt-2 text-[12px] text-slate-500">
-          Chọn file trong danh sách sau khi quét thư mục, hoặc gõ đường dẫn đầy đủ tới 1 file .docx. Để trống: dùng file cùng tên mẫu trong thư mục (không có thì dùng mẫu gốc).
+          } />
         </div>
       </Spin>
     </Modal>

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AutoComplete, Button, Checkbox, DatePicker, Dropdown, Empty, Form, Image, Input, Modal, Select, Spin, Tooltip, message,
+  AutoComplete, Button, Checkbox, DatePicker, Dropdown, Empty, Form, Image, Input, Modal, Select, Spin, Tag, Tooltip, message,
 } from "antd";
 import {
   CheckOutlined, CameraFilled, ReloadOutlined, PictureOutlined, SearchOutlined, ScanOutlined,
@@ -34,7 +34,7 @@ import { NghiepVuButtons, coNghiepVu } from "./NghiepVuHoSo";
 import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
 import CaiDatBieuMauModal from "./CaiDatBieuMauModal";
-import { MAU_DON, mauTheoHang, renderForms, printForms, downloadWord, ngayLamDonMacDinh } from "./mauDon";
+import { mauTheoHang, mauMacDinh, dsMauIn, renderForms, printForms, downloadWord, ngayLamDonMacDinh } from "./mauDon";
 
 const STEPS = [
   { title: "Thông tin học viên", icon: <FaUser /> },
@@ -207,17 +207,25 @@ function GiaTienOto({ form, hs }) {
   );
 }
 
-/** KT / Khoá: V (xanh) hoặc X (đỏ) */
-function TrangThaiVX({ label, ok, title }) {
+/** Dòng trạng thái KT / Khoá: có -> nội dung (xanh), chưa -> X (đỏ) */
+function DongTrangThai({ label, children, title }) {
   return (
-    <span className="flex items-center gap-1" title={title}>
-      {label}:
-      <span className={`inline-flex h-5 w-5 items-center justify-center rounded text-[12px] font-extrabold ${ok ? "bg-green-100 text-green-600" : "bg-red-100 text-red-500"}`}>
-        {ok ? "V" : "X"}
-      </span>
-    </span>
+    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-700" title={title}>
+      <span className="shrink-0">{label}:</span>
+      {children ? (
+        <span className="flex min-w-0 items-center gap-1 truncate font-bold text-green-700"><CheckCircleFilled className="shrink-0" /> {children}</span>
+      ) : (
+        <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-red-100 text-[12px] font-extrabold text-red-500">X</span>
+      )}
+    </div>
   );
 }
+
+/** Tên khoá HV đã vào (Đào tạo xếp lớp) */
+const tenKhoaDaVao = (hs) => {
+  const l = hs?.lop_vao_khoa || {};
+  return [l.hang, l.khoa].filter(Boolean).join(" - ") || (hs?.vao_khoa || hs?.lop_id ? "Đã vào khoá" : "");
+};
 
 // ─── Khung có tiêu đề nền xanh (như ảnh mẫu) ─────────────────────
 function BluePanel({ title, icon, extra, children, className = "", bodyClassName = "p-4" }) {
@@ -364,28 +372,6 @@ const CanhBao = ({ text }) => (
 const GPLX_HANG = ["B", "B1", "B2", "C", "C1", "D", "D1", "D2", "E", "BE", "C1E", "CE", "D1E", "D2E", "DE", "F", "FB2", "FC", "FD", "FE"]
   .map((h) => ({ value: h, label: `Hạng ${h}` }));
 
-/** HV đã được xếp vào khoá (lớp) bên Đào tạo -> khung xanh "Đã vào khoá học" */
-function DaVaoKhoa({ hs }) {
-  const l = hs.lop_vao_khoa || {};
-  const ngay = l.xep_lop_at || hs.xep_lop_at;
-  const tenKhoa = [l.hang, l.khoa].filter(Boolean).join(" - ");
-  return (
-    <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border-2 border-green-400 bg-green-50 px-4 py-3">
-      <div className="flex items-center gap-3 text-green-700">
-        <FaGraduationCap className="text-[34px]" />
-        <span className="text-[20px] font-extrabold">Đã vào khoá học</span>
-        <CheckCircleFilled className="text-[22px]" />
-      </div>
-      <div className="ml-auto border-l-2 border-green-200 pl-5 text-[13.5px] text-slate-700">
-        <div className="flex items-center gap-2"><FaRegCalendarAlt className="text-green-700" /> Ngày vào khoá: <b>{ngay ? fmtDate(ngay) : "—"}</b></div>
-        <div className="mt-0.5 flex items-center gap-2"><FaIdCard className="text-green-700" /> Khoá: <b>{tenKhoa || "—"}</b>
-          {l.khai_giang_at ? <span className="rounded bg-green-600 px-1.5 text-[11.5px] font-semibold text-white">Đã khai giảng</span> : null}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function StudentCard({ hs, children }) {
   if (!hs) {
     return (
@@ -453,7 +439,6 @@ function StudentCard({ hs, children }) {
             : null} />
         </div>
       </div>
-      {(hs.lop_vao_khoa || hs.lop_id) && <DaVaoKhoa hs={hs} />}
       {!gon && <ChietKhauNote hs={hs} className="mt-3" />}
       {children}
     </BluePanel>
@@ -832,11 +817,13 @@ function DuyetStep({ hs }) {
 }
 
 // ─── Bước 4: in ─────────────────────────────
+const laOtoHang = (hang) => ["B", "B1", "B2", "C", "C1"].includes(String(hang || "").toUpperCase());
 // Xem trước đúng file Word đã điền (cùng nguồn với bản in)
 function XemTruocMau({ hs, forms, mauVer = 0 }) {
   const ref = useRef(null);
   const formsKey = forms.join(",");
-  const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}|${mauVer}`;
+  const [lanThu, setLanThu] = useState(0); // bấm "Thử lại" khi tải mẫu lỗi
+  const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}|${mauVer}|${lanThu}`;
   const [done, setDone] = useState({ key: null, err: null }); // lần hiển thị gần nhất
   const loading = done.key !== key;
   const err = done.key === key ? done.err : null;
@@ -858,7 +845,12 @@ function XemTruocMau({ hs, forms, mauVer = 0 }) {
   }, [hs, key, formsKey]);
   return (
     <Spin spinning={loading} tip="Đang tạo mẫu đơn...">
-      {err && <div className="py-6 text-center text-red-500">{err}</div>}
+      {err && (
+        <div className="py-6 text-center text-red-500">
+          {err}
+          <Button size="small" className="!ml-2" onClick={() => setLanThu((n) => n + 1)}>Thử lại</Button>
+        </div>
+      )}
       <div ref={ref} className="tiep-sinh-docx mx-auto" style={{ zoom: 0.6 }} />
     </Spin>
   );
@@ -871,6 +863,13 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
   const [moCaiDat, setMoCaiDat] = useState(false);
   const [mauVer, setMauVer] = useState(0);
   const daDuyet = hs.trang_thai === "da_duyet" || hs.trang_thai === "da_in";
+  // Danh sách mẫu: file Word trong thư mục biểu mẫu của luồng (đúng hạng HV) hoặc 4 mẫu dựng sẵn
+  const { data: dsMau, error: loiDsMau } = useQuery({
+    queryKey: ["mau-in", hs.id, hs.hang, hs.loai_hinh, mauVer],
+    queryFn: () => dsMauIn(hs),
+    staleTime: 0,
+  });
+  const dsHienThi = dsMau?.ds || [];
   const taiWord = async (key) => {
     setLoadingKey(key);
     try {
@@ -896,20 +895,27 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
           {!ngayLam?.isSame(ngayLamDonMacDinh(hs), "day") && (
             <Button size="small" type="link" className="!px-0" onClick={() => setNgayLam(ngayLamDonMacDinh(hs))}>Về ngày khai</Button>
           )}
+          {dsMau?.thu_muc != null && (
+            <Tooltip title="Các mẫu lấy từ thư mục biểu mẫu đã chọn trong cài đặt">
+              <Tag color="blue" className="!m-0">Thư mục: {dsMau.thu_muc}</Tag>
+            </Tooltip>
+          )}
           {laAdmin && (
-            <Tooltip title="Cài đặt biểu mẫu: thư mục / file Word dùng để in">
+            <Tooltip title="Cài đặt biểu mẫu: chọn thư mục chứa các file Word dùng để in">
               <Button icon={<SettingOutlined />} onClick={() => setMoCaiDat(true)} />
             </Tooltip>
           )}
         </span>
       </div>
+      {loiDsMau && <div className="text-sm text-red-500">{errMsg(loiDsMau, "Không lấy được danh sách biểu mẫu")}</div>}
       <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
-        {MAU_DON.map((m) => {
+        {dsHienThi.map((m) => {
           const on = forms.includes(m.key);
           return (
             <div key={m.key} className={`flex flex-col gap-2 rounded-xl border px-3 py-2.5 ${on ? "border-blue-300 bg-blue-50/60" : "border-slate-200"}`}>
               <Checkbox checked={on} onChange={(e) => setForms((f) => (e.target.checked ? [...f, m.key] : f.filter((k) => k !== m.key)))}>
                 <span className="font-medium">{m.ten}</span>
+                {m.chi_hang && <Tag className="!ml-1.5" color="purple">{m.chi_hang}</Tag>}
               </Checkbox>
               <Button size="small" icon={<FileWordOutlined />} loading={loadingKey === m.key} onClick={() => taiWord(m.key)} className="self-start">
                 Tải file Word
@@ -925,7 +931,13 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
           <Empty description="Chọn ít nhất 1 mẫu đơn để in" className="py-16" />
         )}
       </div>
-      {moCaiDat && <CaiDatBieuMauModal open onClose={() => setMoCaiDat(false)} onSaved={() => setMauVer((v) => v + 1)} />}
+      {moCaiDat && (
+        <CaiDatBieuMauModal open luong={laOtoHang(hs.hang) ? "oto" : "moto"} onClose={() => setMoCaiDat(false)}
+          onSaved={() => {
+            setMauVer((v) => v + 1);
+            mauMacDinh(hs).then(setForms).catch(() => {});
+          }} />
+      )}
     </div>
   );
 }
@@ -953,6 +965,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
   const [tsEl, setTsEl] = useState(null); // chỗ đặt khung "Thông tin tuyển sinh" ở panel trái (luồng ô tô)
   const id = rawId ? String(rawId) : null;
   const [forms, setForms] = useState([]);
+  // Mẫu in mặc định: thư mục biểu mẫu của luồng (nếu đã chọn) hoặc 4 mẫu dựng sẵn — chọn hết
+  const ganMauMacDinh = (h) => {
+    setForms(mauTheoHang(h.hang));
+    mauMacDinh(h).then((keys) => loadedId.current === h.id && setForms(keys)).catch(() => {});
+  };
   const [ngayLam, setNgayLam] = useState(null); // ngày làm đơn in trên mẫu (mặc định ngày khai hồ sơ)
   const [form] = Form.useForm();
   const [step, setStep] = useState(0);
@@ -1014,7 +1031,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       form.setFieldsValue(toFormValues(hs));
       setTimeout(() => form.validateFields(["ngay_sinh", "cccd", "dien_thoai"]).catch(() => {}), 0);
       setStep(suggestStep(hs));
-      setForms(mauTheoHang(hs.hang));
+      ganMauMacDinh(hs);
       setNgayLam(ngayLamDonMacDinh(hs));
       setFromScan(false);
       loadedLoai.current = hs.loai_hinh;
@@ -1022,7 +1039,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
       // Hạng đổi ngoài form (Chuyển hạng) -> cập nhật luôn hạng đăng ký / khoá học trên form + mẫu in theo hạng mới
       loadedLoai.current = hs.loai_hinh;
       form.setFieldsValue({ loai_hinh: hs.loai_hinh, hang: hs.hang, khoa_hoc: hs.khoa_hoc });
-      setForms(mauTheoHang(hs.hang));
+      ganMauMacDinh(hs);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi đổi hồ sơ
   }, [id, hs, form]);
@@ -1450,16 +1467,15 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         {st.label}
                       </div>
                       <div className="text-[12px] text-slate-700">Thời gian khai: {fmtDateTime(hs.thoi_gian_khai)}</div>
-                      {/* KT: kế toán đã thu đủ học phí · Khoá: đã vào khoá */}
-                      <div className="mt-0.5 flex items-center gap-3 text-[12.5px] font-semibold text-slate-700">
-                        <TrangThaiVX label="KT" ok={hs.kt_xong} title={hs.kt_xong ? "Kế toán đã thu tiền" : "Chưa hoàn thiện học phí"} />
-                        <TrangThaiVX label="Khoá" ok={hs.vao_khoa} title={hs.vao_khoa ? "Đã vào khoá" : "Chưa vào khoá"} />
+                      {/* KT: thời điểm kế toán thu (chưa thu -> X) · Khoá: khoá đã vào (chưa -> X) */}
+                      <div className="mt-0.5 space-y-0.5">
+                        <DongTrangThai label="KT" title={daThuKt ? "Kế toán đã thu tiền" : "Kế toán chưa thu"}>
+                          {daThuKt ? `Đã thu: ${fmtDateTime(hs.kt_thu_at)}` : null}
+                        </DongTrangThai>
+                        <DongTrangThai label="Khoá" title={tenKhoaDaVao(hs) ? `Đã vào khoá${hs.lop_vao_khoa?.xep_lop_at || hs.xep_lop_at ? ` ngày ${fmtDate(hs.lop_vao_khoa?.xep_lop_at || hs.xep_lop_at)}` : ""}` : "Chưa vào khoá"}>
+                          {tenKhoaDaVao(hs) || null}
+                        </DongTrangThai>
                       </div>
-                      {daThuKt && (
-                        <div className="flex items-center gap-1 text-[12.5px] font-bold text-green-700">
-                          <CheckCircleFilled /> Đã thu: {fmtDateTime(hs.kt_thu_at)}
-                        </div>
-                      )}
                       {boHoc && hs.ly_do_bo_hoc && <div className="truncate text-[13px] text-slate-600">Lý do: {hs.ly_do_bo_hoc}</div>}
                       {hs.ly_do_bo_sung && (hs.trang_thai === "can_bo_sung" || hs.can_bo_sung_sau) && (
                         <div className="truncate text-[13px] text-orange-600">Bổ sung: {hs.ly_do_bo_sung}</div>

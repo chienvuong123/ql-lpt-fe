@@ -27,7 +27,7 @@ import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
   COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo, LuongTsContext, useLuongOto, loaiLuong,
 } from "./tiepSinhShared";
-import { printForms, mauTheoHang } from "./mauDon";
+import { printForms } from "./mauDon";
 import { chonNgayLamDon } from "./NgayLamDon";
 import { TiepNhanView } from "./TiepNhanHoSo";
 import OcrCccdModal from "./OcrCccdModal";
@@ -490,7 +490,7 @@ function TiepSinhLuongView() {
     const ngay = await chonNgayLamDon(hs);
     if (!ngay) return;
     const row = await act(() => ghiNhanInHoSo(hs.id));
-    if (row) await printForms({ ...row, ngay_lam_don: ngay }, mauTheoHang(row.hang)).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
+    if (row) await printForms({ ...row, ngay_lam_don: ngay }).catch((e) => message.error(errMsg(e, "Không tạo được bản in")));
   };
 
   const xoa = (r) =>
