@@ -9,6 +9,7 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
+import { chonCotSheets } from "../../components/chonCotExcel";
 import { getXlDauMoi, getXlChiTietDauMoi, xlLuuDauMoi, xlDoiDauMoi, xlThemVaoLop, xlBoCtv, xlXoaHocVienCtv, errMsg } from "../../apis/apiTiepSinh";
 import SuaHocVienCtvModal from "./SuaHocVienCtvModal";
 import AnhHocVien from "./AnhHocVien";
@@ -315,26 +316,30 @@ export default function QuanLyDauMoiModal({ open, onClose, lop, onChanged }) {
     },
   });
 
-  const xuatBaoCao = () => {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(dsDm.map((d, i) => ({
+  const xuatBaoCao = async () => {
+    const sheets = [];
+    sheets.push({ ten: "Tổng hợp CTV", data: dsDm.map((d, i) => ({
       STT: i + 1, "Mã": d.ma, "Đầu mối": d.ten, "SĐT": d.dien_thoai || "", "NV phụ trách": d.nv_phu_trach || "",
       "Tổng HV": d.tong, "Chưa thu": d.chua_thu, "Chờ xếp lớp": d.cho_xep, "Đã vào lớp": d.da_xep, "Hạn thu": fmtDate(d.han_thu) || "", "Ghi chú": d.ghi_chu || "",
-    }))), "Tổng hợp CTV");
+    })) });
     if (dm && hv.length) {
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hv.map((h, i) => ({
+      sheets.push({ ten: "Học viên", data: hv.map((h, i) => ({
         STT: i + 1, "Mã hồ sơ": h.ma_ho_so, "Họ và tên": h.ho_ten, "Ngày sinh": fmtDate(h.ngay_sinh), CCCD: h.cccd || "", SĐT: h.dien_thoai || "",
         Hạng: h.hang || "", "Phải thu": h.phai_thu ?? "", "Đã thu": h.da_thu, "Còn lại": h.con_lai,
         "Trạng thái thu phí": THU[h.trang_thai_thu]?.label, "Trạng thái đào tạo": DAO_TAO[h.trang_thai_dao_tao]?.label,
         Lớp: h.lop || "", "Ngày vào lớp": fmtDate(h.xep_lop_at) || "",
-      }))), "Học viên".slice(0, 31));
+      })) });
       if (ct.giao_dich.length) {
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ct.giao_dich.map((g, i) => ({
+        sheets.push({ ten: "Giao dịch", data: ct.giao_dich.map((g, i) => ({
           STT: i + 1, "Thời gian": fmtDateTime(g.created_at), "Số phiếu": g.so_phieu, "Mã hồ sơ": g.ma_ho_so, "Họ và tên": g.ho_ten,
           "Số tiền": g.so_tien, "Hình thức": g.hinh_thuc === "chuyen_khoan" ? "Chuyển khoản" : "Tiền mặt", "Người thu": g.nguoi_thu || "", "Ghi chú": g.ghi_chu || "",
-        }))), "Giao dịch");
+        })) });
       }
     }
+    const chon = await chonCotSheets(sheets, "bao-cao-dau-moi");
+    if (!chon?.length) return;
+    const wb = XLSX.utils.book_new();
+    chon.forEach((x) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(x.data), x.ten));
     XLSX.writeFile(wb, `bao-cao-dau-moi${dm ? `-${boDau(dm.ten).replace(/\s+/g, "-")}` : ""}-${dayjs().format("YYYYMMDD")}.xlsx`);
   };
 

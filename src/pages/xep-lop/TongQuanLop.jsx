@@ -11,6 +11,8 @@ import { fmtDate } from "../tiep-sinh/tiepSinhShared";
 import { baoCaoLopHtml, dsBaoCao } from "./baoCaoLop";
 import InBaoCaoSoModal from "./InBaoCaoSoModal";
 import { C, SHADOW, HEAD, tenLop } from "./xepLopShared";
+import { ChonCotExcel, COT_EXCEL_LOP, coChonCot, docCotChon, luuCotChon } from "../../components/chonCotExcel";
+
 
 const CARD = "overflow-hidden rounded-2xl border bg-white";
 const cardStyle = { borderColor: C.border, boxShadow: SHADOW };
@@ -67,7 +69,8 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
   const xuatExcel = async () => {
     setDangXuat(true);
     try {
-      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc });
+      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc, ...(coChonCot() ? { cot: xuat.cot } : {}) });
+      if (coChonCot()) luuCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang), xuat.cot);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -281,7 +284,7 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
                 <FaPrint className="text-[20px]" /> In báo cáo gửi Sở (PDF)
               </button>
             </Tooltip>
-            <button type="button" onClick={() => setXuat({ kem_anh: false, thu_muc: false })}
+            <button type="button" onClick={() => setXuat({ kem_anh: false, thu_muc: false, cot: docCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang)) })}
               className="flex h-[56px] w-full items-center justify-center gap-3 rounded-2xl border-2 bg-white font-bold"
               style={{ borderColor: "#9fd9b4", color: "#15803d" }}>
               <FaFileExcel className="text-[22px]" />
@@ -297,7 +300,7 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
         </div>
       </div>
 
-      <Modal open={!!xuat} onCancel={() => setXuat(null)} onOk={xuatExcel} confirmLoading={dangXuat} okText="Xuất Excel" cancelText="Huỷ" destroyOnHidden
+      <Modal open={!!xuat} onCancel={() => setXuat(null)} onOk={xuatExcel} confirmLoading={dangXuat} okText="Xuất Excel" cancelText="Huỷ" destroyOnHidden width={560} okButtonProps={{ disabled: !!xuat && coChonCot() && !xuat.cot?.length }}
         title={`Xuất danh sách lớp ${tenLop(lop)} (Excel)`}>
         {xuat && (
           <div className="flex flex-col gap-2 py-2">
@@ -306,6 +309,9 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
             </div>
             <Checkbox checked={xuat.kem_anh} onChange={(e) => setXuat((x) => ({ ...x, kem_anh: e.target.checked }))}>Gắn ảnh học viên vào file Excel</Checkbox>
             <Checkbox checked={xuat.thu_muc} onChange={(e) => setXuat((x) => ({ ...x, thu_muc: e.target.checked }))}>Tải kèm thư mục ảnh học viên (.zip)</Checkbox>
+            {coChonCot() && (
+              <ChonCotExcel cot={COT_EXCEL_LOP(lop.hang)} value={xuat.cot} onChange={(v) => setXuat((x) => ({ ...x, cot: v }))} />
+            )}
           </div>
         )}
       </Modal>

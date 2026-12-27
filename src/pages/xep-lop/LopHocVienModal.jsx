@@ -17,6 +17,8 @@ import { fmtDate, fmtDateTime } from "../tiep-sinh/tiepSinhShared";
 import { inHtml } from "../ke-toan/phieuThu";
 import ChiTietHocVienModal from "../ke-toan/ChiTietHocVienModal";
 import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, danhSachLopHtml } from "./xepLopShared";
+import { ChonCotExcel, COT_EXCEL_LOP, coChonCot, docCotChon, luuCotChon } from "../../components/chonCotExcel";
+
 
 const tien = (n) => `${Number(n || 0).toLocaleString("vi-VN")} đ`;
 const boDau = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/gi, "d").toLowerCase();
@@ -335,7 +337,8 @@ export default function LopHocVienModal({ open, lop, dsLop = [], onClose, onChan
   const xuatExcel = async () => {
     setDangXuat(true);
     try {
-      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc, ids: xuat.chi_chon ? checked : undefined });
+      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc, ids: xuat.chi_chon ? checked : undefined, ...(coChonCot() ? { cot: xuat.cot } : {}) });
+      if (coChonCot()) luuCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang), xuat.cot);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -403,7 +406,7 @@ export default function LopHocVienModal({ open, lop, dsLop = [], onClose, onChan
           <span className="min-w-0 flex-1 truncate text-[24px] font-bold">Danh sách học viên trong lớp: {tenLop(lop)}</span>
           <button type="button" className={nutTren} style={{ color: C.sidebar }} onClick={() => inHtml(danhSachLopHtml(lop, hvLoc))}><FaPrint /> In danh sách</button>
           <button type="button" className={nutTren} style={{ color: C.sidebar }} disabled={!hv.length}
-            onClick={() => setXuat({ kem_anh: true, thu_muc: false, chi_chon: checked.length > 0 })}>
+            onClick={() => setXuat({ kem_anh: true, thu_muc: false, chi_chon: checked.length > 0, cot: docCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang)) })}>
             <FaFileExcel style={{ color: C.success }} /> Xuất Excel
           </button>
           <button type="button" className={nutTren} style={{ color: C.sidebar }} onClick={moQr}><FaQrcode /> QR lớp</button>
@@ -524,7 +527,7 @@ export default function LopHocVienModal({ open, lop, dsLop = [], onClose, onChan
 
       {/* Xuất Excel */}
       <Modal open={!!xuat} onCancel={() => setXuat(null)} title="Xuất Excel danh sách lớp" okText={<span className="inline-flex items-center gap-1.5"><FaDownload /> Xuất file</span>}
-        cancelText="Huỷ" onOk={xuatExcel} confirmLoading={dangXuat} width={500} destroyOnHidden>
+        cancelText="Huỷ" onOk={xuatExcel} confirmLoading={dangXuat} width={560} destroyOnHidden okButtonProps={{ disabled: !!xuat && coChonCot() && !xuat.cot?.length }}>
         {xuat && (
           <div className="flex flex-col gap-3 py-1 text-[14.5px]">
             <Checkbox checked={xuat.kem_anh} onChange={(e) => setXuat({ ...xuat, kem_anh: e.target.checked })}>Gắn ảnh học viên vào file Excel</Checkbox>
@@ -533,6 +536,9 @@ export default function LopHocVienModal({ open, lop, dsLop = [], onClose, onChan
             </Checkbox>
             {checked.length > 0 && (
               <Checkbox checked={xuat.chi_chon} onChange={(e) => setXuat({ ...xuat, chi_chon: e.target.checked })}>Chỉ xuất {checked.length} học viên đang chọn</Checkbox>
+            )}
+            {coChonCot() && (
+              <ChonCotExcel cot={COT_EXCEL_LOP(lop.hang)} value={xuat.cot} onChange={(v) => setXuat((x) => ({ ...x, cot: v }))} />
             )}
             <div className="rounded-lg px-3 py-2 text-[13px]" style={{ background: C.bg2, color: C.text }}>
               {xuat.thu_muc

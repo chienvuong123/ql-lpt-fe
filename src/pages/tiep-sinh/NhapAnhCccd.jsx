@@ -11,6 +11,7 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import * as XLSX from "xlsx";
+import { chonCotExcel } from "../../components/chonCotExcel";
 import { ocrAnhCccd, taoHoSo, capNhatAnhHoSo, getDauMoiTiepSinh, getXlDauMoi, xlGuiKeToan, errMsg } from "../../apis/apiTiepSinh";
 import { WEEKDAYS, useNow, LOAI_HINH_OPTIONS, KHAM_SK_OPTIONS, KHAM_SK_TRUNG_TAM, hangTuLoaiHinh, DAU_MOI_MAC_DINH, boDau, fileToPortraitDataUrl } from "./tiepSinhShared";
 
@@ -400,14 +401,16 @@ export default function NhapAnhCccd({ vaoKhoa = false }) {
     });
   };
 
-  const xuatExcel = () => {
+  const xuatExcel = async () => {
     if (!ds.length) return message.info("Chưa có dữ liệu");
-    const data = ds.map((x, i) => ({
+    const tatCa = ds.map((x, i) => ({
       STT: i + 1, "Tên ảnh": x.file.name, "Họ và tên": x.d.ho_ten || "", "Ngày sinh": fmtNgay(x.d.ngay_sinh), "Giới tính": x.d.gioi_tinh || "",
       "Số CCCD": x.d.cccd || "", "Ngày cấp": fmtNgay(x.d.ngay_cap_cccd), "Địa chỉ": x.d.dia_chi || "", "Trạng thái": TRANG_THAI[x.trang_thai].label,
       "Mã hồ sơ": x.ma_ho_so || "",
       ...(kem ? { "Ảnh chân dung": x.la_cd ? "(là ảnh chân dung)" : ds.find((p) => p.id === x.cd_id)?.file.name || "" } : {}),
     }));
+    const data = await chonCotExcel(tatCa, "nhap-anh-cccd");
+    if (!data) return;
     const ws = XLSX.utils.json_to_sheet(data);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Nhan dien CCCD");

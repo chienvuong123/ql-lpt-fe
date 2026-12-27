@@ -13,6 +13,8 @@ import { inHtml } from "../ke-toan/phieuThu";
 import ChiTietHocVienModal from "../ke-toan/ChiTietHocVienModal";
 import { DoiXeModal } from "./OtoModals";
 import { C, SHADOW, HEAD, TABLE_HEAD, tenLop, canXeB1, HV_MOI_GV } from "./xepLopShared";
+import { ChonCotExcel, COT_EXCEL_LOP, coChonCot, docCotChon, luuCotChon } from "../../components/chonCotExcel";
+
 
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const khoaGv = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -105,7 +107,8 @@ export default function LopOtoModal({ open, lop, onClose, onChanged }) {
   const xuatExcel = async () => {
     setDangLam(true);
     try {
-      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc });
+      const { blob, filename } = await lhvXuatExcel(lop.id, { kem_anh: xuat.kem_anh, thu_muc: xuat.thu_muc, ...(coChonCot() ? { cot: xuat.cot } : {}) });
+      if (coChonCot()) luuCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang), xuat.cot);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -372,7 +375,7 @@ export default function LopOtoModal({ open, lop, onClose, onChanged }) {
         {/* Thao tác */}
         <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-t bg-white px-4 py-3" style={{ borderColor: C.border }}>
           <button type="button" className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar, background: "#fff" }} disabled={!hv.length} onClick={inDanhSach}><FaPrint /> In danh sách học viên</button>
-          <button type="button" className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar, background: "#fff" }} disabled={!hv.length} onClick={() => setXuat({ kem_anh: true, thu_muc: false })}><FaFileExcel style={{ color: C.success }} /> Xuất Excel</button>
+          <button type="button" className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar, background: "#fff" }} disabled={!hv.length} onClick={() => setXuat({ kem_anh: true, thu_muc: false, cot: docCotChon("lop-hoc-vien", COT_EXCEL_LOP(lop.hang)) })}><FaFileExcel style={{ color: C.success }} /> Xuất Excel</button>
           <button type="button" className={nutDuoi} style={{ borderColor: C.border, color: C.sidebar, background: "#fff" }} disabled={!nhom.length} onClick={inPhanCong}><FaCar /> In phân công GV - Xe</button>
           <div className="flex-1" />
           <button type="button" className={nutDuoi} style={{ borderColor: C.primary, color: C.primary, background: "#fff" }} disabled={daKhoa || !hv.length} onClick={moSuaPc}>
@@ -386,13 +389,16 @@ export default function LopOtoModal({ open, lop, onClose, onChanged }) {
       </div>
 
       <Modal open={!!xuat} onCancel={() => setXuat(null)} title="Xuất Excel danh sách lớp" okText={<span className="inline-flex items-center gap-1.5"><FaDownload /> Xuất file</span>}
-        cancelText="Huỷ" onOk={xuatExcel} confirmLoading={dangLam} width={500} destroyOnHidden>
+        cancelText="Huỷ" onOk={xuatExcel} confirmLoading={dangLam} width={560} destroyOnHidden okButtonProps={{ disabled: !!xuat && coChonCot() && !xuat.cot?.length }}>
         {xuat && (
           <div className="flex flex-col gap-3 py-1 text-[14.5px]">
             <Checkbox checked={xuat.kem_anh} onChange={(e) => setXuat({ ...xuat, kem_anh: e.target.checked })}>Gắn ảnh học viên vào file Excel</Checkbox>
             <Checkbox checked={xuat.thu_muc} onChange={(e) => setXuat({ ...xuat, thu_muc: e.target.checked })}>
               <span className="inline-flex items-center gap-1.5"><FaFolderOpen style={{ color: "#E8A90C" }} /> Tải kèm thư mục ảnh học viên (file .zip)</span>
             </Checkbox>
+            {coChonCot() && (
+              <ChonCotExcel cot={COT_EXCEL_LOP(lop.hang)} value={xuat.cot} onChange={(v) => setXuat((x) => ({ ...x, cot: v }))} />
+            )}
             <div className="text-[13px]" style={{ color: C.sub }}>File có thêm cột Giáo viên phụ trách, Xe tập lái, Xe BSTĐ và sheet “Phân công GV - Xe”.</div>
           </div>
         )}

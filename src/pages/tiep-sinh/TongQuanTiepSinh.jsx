@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
+import { chonCotSheets } from "../../components/chonCotExcel";
 import dayjs from "dayjs";
 import ChonDauMoi from "./ChonDauMoi";
 import {
@@ -444,22 +445,25 @@ export default function TongQuanTiepSinh() {
   });
 
   // Báo cáo thống kê: Excel theo ngày + theo hạng
-  const baoCao = () => {
-    const wb = XLSX.utils.book_new();
+  const baoCao = async () => {
     const ngay = (tk?.bieu_do || []).map((d) => ({ Ngày: fmtDate(d.ngay), "Tổng hồ sơ": d.tong, "Mô-tô": d.moto, "Ô-tô": d.oto, "Đã xử lý": d.da_xu_ly, "Đã xoá": d.da_xoa }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ngay), "Theo ngày");
+
     const hang = Object.entries(NHOM_HANG).map(([h, n]) => ({
       "Loại": n.luong === "moto" ? "Mô-tô" : "Ô-tô", Hạng: n.label, "Diễn giải": n.ten,
       "Tổng hồ sơ": tk?.theo_hang?.[h]?.tong || 0, [`Mới (${ky === 1 ? "hôm nay" : `${ky} ngày`})`]: tk?.theo_hang?.[h]?.moi || 0,
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hang), "Theo hạng");
+
     const t = tk?.the || {};
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+    const tongHop = [
       { "Chỉ tiêu": "Tổng hồ sơ", "Số lượng": t.tong }, { "Chỉ tiêu": "Đã duyệt", "Số lượng": t.tong_da_xu_ly },
       { "Chỉ tiêu": "Đang chờ duyệt", "Số lượng": t.cho_duyet }, { "Chỉ tiêu": "Cần bổ sung", "Số lượng": t.can_bo_sung },
       { "Chỉ tiêu": "Đã xoá", "Số lượng": t.tong_da_xoa }, { "Chỉ tiêu": "Chờ duyệt quá 24 giờ", "Số lượng": t.qua_24h },
       { "Chỉ tiêu": "Hồ sơ trùng CCCD (chưa xử lý)", "Số lượng": t.trung_cccd },
-    ]), "Tổng hợp");
+    ];
+    const chon = await chonCotSheets([{ ten: "Theo ngày", data: ngay }, { ten: "Theo hạng", data: hang }, { ten: "Tổng hợp", data: tongHop }], "bao-cao-tiep-sinh");
+    if (!chon?.length) return;
+    const wb = XLSX.utils.book_new();
+    chon.forEach((x) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(x.data), x.ten));
     XLSX.writeFile(wb, `bao-cao-tiep-sinh-${dayjs().format("YYYYMMDD-HHmm")}.xlsx`);
   };
 
