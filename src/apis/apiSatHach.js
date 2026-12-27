@@ -48,9 +48,9 @@ export const getThongKeCacKySatHach = async (denKy, limit = 5, loai) => {
     return response.data?.data || [];
 };
 
-export const getLichSuSatHach = async ({ soCmt, maDk }) => {
+export const getLichSuSatHach = async ({ soCmt, maDk, loai }) => {
     const response = await axios.get(`${baseURL}/sat-hach/lich-su`, {
-        params: { so_cmt: soCmt || undefined, ma_dk: maDk || undefined },
+        params: { so_cmt: soCmt || undefined, ma_dk: maDk || undefined, loai: loai || undefined },
     });
     return response.data?.data || [];
 };

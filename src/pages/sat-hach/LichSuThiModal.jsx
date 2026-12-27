@@ -2,13 +2,15 @@ import React from "react";
 import { Modal, Table } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { getLichSuSatHach } from "../../apis/apiSatHach";
-import { phanThiTheoHang, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
+import { laHangMoto, phanThiTheoHang, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
 import { KetQuaTag, PhanThiTag } from "./SatHachTags";
 
 const LichSuThiModal = ({ open, onClose, thiSinh }) => {
+    // chỉ lịch sử cùng loại xe (mô tô / ô tô) với lần thi đang xem
+    const loai = laHangMoto(thiSinh?.hang_gplx) ? "moto" : "oto";
     const { data = [], isLoading } = useQuery({
-        queryKey: ["lichSuSatHach", idThiSinh(thiSinh)],
-        queryFn: () => getLichSuSatHach({ soCmt: thiSinh?.so_cmt, maDk: thiSinh?.ma_dk }),
+        queryKey: ["lichSuSatHach", idThiSinh(thiSinh), loai],
+        queryFn: () => getLichSuSatHach({ soCmt: thiSinh?.so_cmt, maDk: thiSinh?.ma_dk, loai }),
         enabled: open && !!thiSinh,
     });
 
