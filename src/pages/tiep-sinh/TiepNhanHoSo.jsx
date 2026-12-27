@@ -987,6 +987,8 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
     qc.invalidateQueries({ queryKey: ["tiep-sinh-thong-ke"] });
     qc.invalidateQueries({ queryKey: ["tiep-sinh-list"] });
     qc.invalidateQueries({ queryKey: ["tiep-sinh-dau-moi"] });
+    qc.invalidateQueries({ queryKey: ["tiep-sinh-dem-can-xu-ly"] }); // badge menu
+    qc.invalidateQueries({ queryKey: ["ke-toan-dem-can-xu-ly"] });
   };
 
   const run = async (fn, okMsg) => {
