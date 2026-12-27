@@ -307,6 +307,16 @@ function InfoLine({ icon, label, value }) {
 }
 
 // ─── Trang chính ─────────────────────────────────────
+
+/** Ký hiệu V (xanh) / X (đỏ) cho cột KT, Khoá */
+function DauVX({ ok, title }) {
+  return (
+    <span title={title} className={`inline-flex h-6 w-6 items-center justify-center rounded-md text-[13px] font-extrabold ${ok ? "bg-green-50 text-green-600" : "bg-red-50 text-red-500"}`}>
+      {ok ? "V" : "X"}
+    </span>
+  );
+}
+
 export default function TiepSinhLuong({ oto = false }) {
   return (
     <LuongTsContext.Provider value={oto}>
@@ -540,6 +550,9 @@ function TiepSinhLuongView() {
         const ct = chiTietTrangThai(r);
         return `${TRANG_THAI_HIEN_THI[trangThaiHienThi(r)].label}${ct ? ` (${ct})` : ""}`;
       } },
+    // KT: V = kế toán đã thu đủ học phí, X = chưa hoàn thiện học phí. Khoá: V = đã vào khoá, X = chưa
+    { key: "kt_xong", title: "KT", width: 52, align: "center", render: (v) => <DauVX ok={v} title={v ? "Kế toán đã thu tiền" : "Chưa hoàn thiện học phí"} />, xuat: (r) => (r.kt_xong ? "V" : "X") },
+    { key: "vao_khoa", title: "Khoá", width: 58, align: "center", render: (v) => <DauVX ok={v} title={v ? "Đã vào khoá" : "Chưa vào khoá"} />, xuat: (r) => (r.vao_khoa ? "V" : "X") },
     { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
   ];
 

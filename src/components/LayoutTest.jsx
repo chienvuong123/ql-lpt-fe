@@ -34,7 +34,9 @@ import {
 } from "antd";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { FaCarRear, FaBook } from "react-icons/fa6";
+import { useQuery } from "@tanstack/react-query";
 import { checkPermission } from "../util/permission";
+import { getDemCanXuLy, getKtDemCanXuLy } from "../apis/apiTiepSinh";
 import anhSanTap from "../assets/sidebar-san-tap.webp";
 
 // Sidebar nền xanh (cùng bảng màu các màn Kế toán / Đào tạo)
@@ -61,6 +63,18 @@ const SB_MENU = {
 };
 
 const { Header, Sider, Content } = Layout;
+
+/** Nhãn menu kèm số hồ sơ cần xử lý (chờ duyệt + cần bổ sung) */
+const NhanDem = ({ text, so }) => (
+  <span className="flex items-center justify-between gap-2">
+    <span className="truncate">{text}</span>
+    {so > 0 && (
+      <span className="min-w-[22px] shrink-0 rounded-full bg-red-500 px-1.5 text-center text-[11px] font-bold leading-[18px] text-white">
+        {so > 99 ? "99+" : so}
+      </span>
+    )}
+  </span>
+);
 const menuPathMap = {
   dashboard: "/dashboard",
   "student-report": "/student-report",
@@ -166,6 +180,27 @@ const LayoutTest = () => {
       (key) => menuPathMap[key] === location.pathname,
     ) || "dashboard";
 
+  // Badge số hồ sơ cần xử lý ở "Tiếp nhận Mô-tô / Ô-tô"
+  const xemTiepNhan = checkPermission("/tiep-nhan-ho-so", "view") || checkPermission("/tiep-nhan-ho-so-o-to", "view");
+  const { data: demRes } = useQuery({
+    queryKey: ["tiep-sinh-dem-can-xu-ly"],
+    queryFn: getDemCanXuLy,
+    enabled: xemTiepNhan,
+    refetchInterval: 15000,
+    staleTime: 0,
+  });
+  const dem = demRes?.data || {};
+  // Badge "Kế toán Mô-tô / Ô-tô": HV chờ kế toán duyệt thu (đợt gửi) + chuyển hạng chờ duyệt
+  const xemKeToan = checkPermission("/ke-toan", "view") || checkPermission("/ke-toan-o-to", "view");
+  const { data: demKtRes } = useQuery({
+    queryKey: ["ke-toan-dem-can-xu-ly"],
+    queryFn: getKtDemCanXuLy,
+    enabled: xemKeToan,
+    refetchInterval: 15000,
+    staleTime: 0,
+  });
+  const demKt = demKtRes?.data || {};
+
   const allMenuItems = [
     {
       key: "dashboard",
@@ -180,21 +215,21 @@ const LayoutTest = () => {
     {
       key: "to-tiep-sinh",
       icon: <TeamOutlined />,
-      label: "Tiếp sinh",
+      label: <NhanDem text="Tiếp sinh" so={(dem.moto || 0) + (dem.oto || 0)} />,
       children: [
         { key: "tiep-sinh", label: "Tổng quan tiếp sinh" },
-        { key: "tiep-nhan-ho-so", label: "Tiếp nhận Mô-tô" },
-        { key: "tiep-nhan-ho-so-o-to", label: "Tiếp nhận Ô-tô" },
+        { key: "tiep-nhan-ho-so", label: <NhanDem text="Tiếp nhận Mô-tô" so={dem.moto} /> },
+        { key: "tiep-nhan-ho-so-o-to", label: <NhanDem text="Tiếp nhận Ô-tô" so={dem.oto} /> },
         { key: "nhap-anh-cccd", label: "Nhập ảnh CCCD" },
       ],
     },
     {
       key: "nhom-ke-toan",
       icon: <DollarOutlined />,
-      label: "Kế toán",
+      label: <NhanDem text="Kế toán" so={(demKt.moto || 0) + (demKt.oto || 0)} />,
       children: [
-        { key: "ke-toan", label: "Kế toán Mô-tô" },
-        { key: "ke-toan-o-to", label: "Kế toán Ô-tô" },
+        { key: "ke-toan", label: <NhanDem text="Kế toán Mô-tô" so={demKt.moto} /> },
+        { key: "ke-toan-o-to", label: <NhanDem text="Kế toán Ô-tô" so={demKt.oto} /> },
       ],
     },
     {

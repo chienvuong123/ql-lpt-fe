@@ -21,12 +21,12 @@ import {
 import dayjs from "dayjs";
 import {
   getChiTietHoSo, taoHoSo, capNhatHoSo, capNhatAnhHoSo, duyetHoSo, traBoSungHoSo, moLaiHoSo,
-  ghiNhanInHoSo, xoaHoSo, getDanhSachHoSo, getThongKeTiepSinh, getCauHinhTiepSinh, getDauMoiTiepSinh, errMsg,
+  ghiNhanInHoSo, xoaHoSo, getDanhSachHoSo, getThongKeTiepSinh, getDauMoiTiepSinh, errMsg,
 } from "../../apis/apiTiepSinh";
 import {
-  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
+  BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
   HoSoDetailModal, TraBoSungModal, fmtDate, fmtDateTime, toPortraitDataUrl, fileToPortraitDataUrl, taiAnhHoSo,
-  DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo, giaHoSo, maDongThemOto, maTuDongOto,
+  DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo,
 } from "./tiepSinhShared";
 import { CauHinhModal, DongBoModal, QrKhaiModal } from "./tiepSinhModals";
 import OcrCccdModal from "./OcrCccdModal";
@@ -48,12 +48,6 @@ function suggestStep(hs) {
   if (hs.trang_thai === "da_duyet" || hs.trang_thai === "da_in") return 3;
   // hồ sơ chờ duyệt / cần bổ sung: mở ở bước Thông tin học viên để NV kiểm tra trước
   return 0;
-}
-
-// Bảng giá trong cấu hình (dùng chung cache với modal Cấu hình)
-function useBangGia() {
-  const { data } = useQuery({ queryKey: ["tiep-sinh-cau-hinh"], queryFn: getCauHinhTiepSinh, staleTime: 60000 });
-  return data?.data || {};
 }
 
 /** Danh sách đầu mối chuẩn (NV đã nhập trước đây) */
@@ -107,8 +101,8 @@ const LOAI_DM = [
  * giáo viên liên kết / CBNV, ghi chú. Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
  * Các ô gắn vào form chính (Form.Item ẩn) qua form.setFieldsValue.
  */
-/** Chọn loại đầu mối LK / TT / CBNV (Form.Item "loai_dau_moi"); chọn TT thì xoá tên đầu mối */
-function LoaiDauMoiInput({ value, onChange, disabled, onTT }) {
+/** Chọn loại hình đầu mối LK / TT / CBNV (Form.Item "loai_dau_moi") */
+function LoaiDauMoiInput({ value, onChange, disabled }) {
   const loai = value || "TT";
   return (
     <div className="grid grid-cols-3 gap-1.5">
@@ -116,7 +110,7 @@ function LoaiDauMoiInput({ value, onChange, disabled, onTT }) {
         const on = loai === o.v;
         return (
           <Tooltip key={o.v} title={o.mo_ta}>
-            <button type="button" disabled={disabled} onClick={() => { onChange?.(o.v); if (o.v === "TT") onTT?.(); }}
+            <button type="button" disabled={disabled} onClick={() => onChange?.(o.v)}
               className="flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-60"
               style={on ? { borderColor: BLUE, background: "#EEF4FF", color: BLUE } : { borderColor: "#d7dde8", color: "#334155" }}>
               <span className="flex h-4 w-4 items-center justify-center rounded-full border-2" style={{ borderColor: on ? BLUE : "#94a3b8" }}>
@@ -136,28 +130,7 @@ function LoaiDauMoiInput({ value, onChange, disabled, onTT }) {
  * giáo viên liên kết / CBNV, ghi chú. Các ô là Form.Item thật của form chính (gõ tiếng Việt không bị lỗi).
  * Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
  */
-/** Mã tính tiền của hồ sơ ô tô: trống = tự động (hạng + loại đầu mối); chọn mã dòng thêm của bảng giá -> tính theo giá dòng đó */
-function MaTinhTienInput({ form, hs, khoa }) {
-  const cfg = useBangGia();
-  const loaiHinh = Form.useWatch("loai_hinh", form);
-  const loai = Form.useWatch("loai_dau_moi", form);
-  const dauMoi = Form.useWatch("dau_moi", form);
-  let ct = giaHoSo(cfg, { loai_hinh: loaiHinh, thoi_gian_khai: hs?.thoi_gian_khai || hs?.created_at })?.chi_tiet;
-  if (typeof ct === "string") { try { ct = JSON.parse(ct); } catch { ct = null; } }
-  const key = LOAI_HINH_OPTIONS.find((o) => o.value === loaiHinh)?.giaKey;
-  const ds = (ct?.dong_them || []).filter((d) => d.hang === key);
-  const tuDong = maTuDongOto(loaiHinh, { loai_dau_moi: loai, dau_moi: dauMoi });
-  return (
-    <Form.Item name="ma_tinh_tien" className="!mb-0" normalize={(v) => v || null}>
-      <Select allowClear disabled={khoa} className="w-full" placeholder={tuDong ? `Tự động — ${tuDong}` : "Chọn hạng đăng ký trước"}
-        notFoundContent={<span className="text-[13px]">Bảng giá chưa có mã riêng cho hạng này</span>}
-        options={ds.map((d) => ({ value: maDongThemOto(d), label: `${maDongThemOto(d)} — ${d.hoc_phi === null || d.hoc_phi === undefined ? "chưa có giá" : fmtTien(d.hoc_phi)}${d.ghi_chu ? ` · ${d.ghi_chu}` : ""}` }))} />
-    </Form.Item>
-  );
-}
-
-function TuyenSinhCard({ form, hs, khoa }) {
-  const loai = Form.useWatch("loai_dau_moi", form) || "TT";
+function TuyenSinhCard({ hs, khoa }) {
   const khaiDm = hs?.dau_moi_khai;
   const nhan = "mb-1 font-bold text-slate-800";
   return (
@@ -171,15 +144,15 @@ function TuyenSinhCard({ form, hs, khoa }) {
         <Form.Item name="khoa_hoc" hidden><Input /></Form.Item>
         <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[auto_minmax(0,1fr)]">
           <div>
-            <div className={`${nhan} flex h-6 items-center`}>Đầu mối tuyển sinh</div>
+            <div className={`${nhan} flex h-6 items-center`}>Loại hình</div>
             <Form.Item name="loai_dau_moi">
-              <LoaiDauMoiInput disabled={khoa} onTT={() => form.setFieldsValue({ dau_moi: "" })} />
+              <LoaiDauMoiInput disabled={khoa} />
             </Form.Item>
           </div>
-          {/* ô tên đầu mối luôn có trong form (ẩn khi TT) để giữ giá trị */}
-          <div className={`min-w-0 ${loai === "TT" ? "hidden" : ""}`}>
+          {/* tên đầu mối luôn hiện, với cả TT / LK / CBNV */}
+          <div className="min-w-0">
             <div className={`${nhan} flex h-6 items-center gap-x-2 overflow-hidden whitespace-nowrap`} style={{ color: BLUE_DARK }}>
-              <span className="flex items-center gap-1.5"><FaUser style={{ color: BLUE }} /> {loai === "CBNV" ? "Cán bộ nhân viên" : "Giáo viên liên kết"}</span>
+              <span className="flex items-center gap-1.5"><FaUser style={{ color: BLUE }} /> Đầu mối tuyển sinh</span>
               {khaiDm && <span className="font-normal italic text-slate-500">HV khai: ({khaiDm})</span>}
             </div>
             <Form.Item name="dau_moi">
@@ -187,69 +160,27 @@ function TuyenSinhCard({ form, hs, khoa }) {
             </Form.Item>
           </div>
         </div>
-        {loai === "TT" && khaiDm && (
-          <div className="rounded-xl bg-amber-50 px-3 py-1.5 text-amber-700">HV đã khai đầu mối: <b>({khaiDm})</b> — chọn LK nếu đúng là giáo viên liên kết.</div>
-        )}
-        {/* mã tính tiền + ghi chú cùng 1 hàng để khung không phải cuộn */}
-        <div className="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="min-w-0">
-            <div className={`${nhan} flex items-center gap-1.5`}><FaMoneyBillWave style={{ color: BLUE }} /> Mã tính tiền</div>
-            <MaTinhTienInput form={form} hs={hs} khoa={khoa} />
-          </div>
-          <div className="min-w-0">
-            <div className={`${nhan} flex items-center gap-1.5`}><FaRegCommentDots style={{ color: BLUE }} /> Ghi chú</div>
-            <Form.Item name="ghi_chu">
-              <Input placeholder="Nhập ghi chú (nếu có)" />
-            </Form.Item>
-          </div>
+        {/* mã tính tiền không hiện: tự sinh theo hạng + loại đầu mối */}
+        <div>
+          <div className={`${nhan} flex items-center gap-1.5`}><FaRegCommentDots style={{ color: BLUE }} /> Ghi chú</div>
+          <Form.Item name="ghi_chu">
+            <Input placeholder="Nhập ghi chú (nếu có)" />
+          </Form.Item>
         </div>
       </div>
     </div>
   );
 }
 
-/** Khung "Số tiền phải thu" */
-function PhaiThuBox({ hs, compact = false }) {
-  const cfg = useBangGia();
-  const t = tinhPhaiThu(hs, cfg);
-  if (!t) return null;
-  const otoMa = t.hocPhiKt !== undefined; // ô tô theo mã: tiếp sinh chỉ thu TSHS + TSSK
-  const chiTiet = otoMa ? [
-    t.phiKhac ? `TSHS ${fmtTien(t.phiKhac)}` : null,
-    t.phiKham ? `TSSK ${fmtTien(t.phiKham)}` : null,
-  ].filter(Boolean).join(" + ") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "") + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
-    + ` · Học phí ${t.maTinhTien || ""}: ${t.hocPhiKt === null ? "chưa có giá" : fmtTien(t.hocPhiKt)} (Kế toán thu)` : [
-    t.hocPhi !== null && t.hocPhi !== undefined ? `Học phí ${fmtTien(t.hocPhi)}` : null,
-    t.phiKham ? `Khám SK ${fmtTien(t.phiKham)}` : null,
-    t.phiSh ? `Phí SH ${fmtTien(t.phiSh)}` : null,
-    t.phiGplx ? `Phí GPLX ${fmtTien(t.phiGplx)}` : null,
-    t.phiKhac ? `${/^Hạng (B|C)/.test(hs.loai_hinh || "") ? "Phí hồ sơ" : "Phí khác"} ${fmtTien(t.phiKhac)}` : null,
-  ].filter(Boolean).join(" + ") + (t.giamTru ? ` − giảm trừ GPLX ${fmtTien(t.giamTru)}` : "") + (t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : "")
-    + (t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : "")
-    + (t.mienPhiGplx ? ` (đã có GPLX ô tô — không thu phí GPLX ${fmtTien(t.mienPhiGplx)})` : "")
-    + (t.chuaCaiGiamTru ? " (có GPLX nhưng Kế toán chưa cài mức giảm trừ trong bảng giá)" : "");
+/** KT / Khoá: V (xanh) hoặc X (đỏ) */
+function TrangThaiVX({ label, ok, title }) {
   return (
-    <div className={`flex items-center justify-between gap-3 rounded-xl border border-orange-200 bg-orange-50 ${compact ? "px-3 py-2" : "px-4 py-2.5"}`}>
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 text-sm font-semibold text-orange-700"><FaMoneyBillWave /> Số tiền phải thu</div>
-        {t.boHoc ? (
-          <div className="truncate text-xs text-slate-500">
-            Học viên bỏ học — số tiền trước đó: <b>{t.conLaiCu === null ? "chưa có giá" : fmtTien(t.conLaiCu)}</b>
-          </div>
-        ) : (chiTiet || t.nhapTay) && (
-          <div className="truncate text-xs text-slate-500">
-            {t.nhapTay ? `Theo cột Tổng thu${t.duocChuyen ? ` − được chuyển ${fmtTien(t.duocChuyen)}` : ""}${t.chietKhau ? ` − chiết khấu ${fmtTien(t.chietKhau)}` : ""}` : chiTiet}
-          </div>
-        )}
-      </div>
-      <div className={`shrink-0 font-extrabold text-orange-600 ${compact ? "text-xl" : "text-2xl"}`}>
-        {t.boHoc ? fmtTien(0) : t.tong !== null ? (t.conLai < 0 ? <span className="text-green-600">Dư {fmtTien(-t.conLai)}</span> : fmtTien(t.conLai)) : (
-          <span className="text-sm font-semibold italic text-red-500">
-            {!hs.loai_hinh ? "Chưa chọn loại hình" : t.coBangGia ? "Hạng này chưa có giá (Cài đặt giá)" : "Chưa cài bảng giá (Cấu hình)"}
-          </span>
-        )}
-      </div>
-    </div>
+    <span className="flex items-center gap-1" title={title}>
+      {label}:
+      <span className={`inline-flex h-5 w-5 items-center justify-center rounded text-[12px] font-extrabold ${ok ? "bg-green-100 text-green-600" : "bg-red-100 text-red-500"}`}>
+        {ok ? "V" : "X"}
+      </span>
+    </span>
   );
 }
 
@@ -442,8 +373,8 @@ function StudentCard({ hs, children }) {
       className="h-full"
       bodyClassName={gon ? "flex flex-col gap-3 p-3 text-[14px]" : "p-4"}
     >
-      <div className={`flex flex-col sm:flex-row ${gon ? "flex-[1_0_auto] items-stretch gap-4" : "gap-4"}`}>
-        <div className={`relative mx-auto shrink-0 sm:mx-0 ${gon ? "w-[150px] self-center" : "w-40 self-start"}`}>
+      <div className={`flex flex-col sm:flex-row ${gon ? "items-start gap-4" : "gap-4"}`}>
+        <div className={`relative mx-auto shrink-0 sm:mx-0 ${gon ? "w-[150px] self-start" : "w-40 self-start"}`}>
           {hs.anh_chan_dung ? (
             <Image src={hs.anh_chan_dung} className="rounded-xl" width={gon ? 150 : 160} style={{ objectFit: "cover", height: gon ? 200 : 213 }} />
           ) : (
@@ -461,7 +392,7 @@ function StudentCard({ hs, children }) {
             {ok ? (gon ? "Hợp lệ" : "Thông tin hợp lệ") : `Thiếu ${hs.thieu_truong.length} mục`}
           </div>
         </div>
-        <div className={`min-w-0 flex-1 text-sm ${gon ? "flex flex-col justify-evenly" : ""}`}>
+        <div className={`min-w-0 flex-1 text-sm ${gon ? "flex flex-col justify-start" : ""}`}>
           <InfoRow gon={gon} icon={<FaUser />} label="Họ và tên" value={hs.ho_ten} />
           <InfoRow gon={gon} icon={<FaRegCalendarAlt />} label="Ngày sinh" value={fmtDate(hs.ngay_sinh)}
             extra={canhBaoTuoi(hs.ngay_sinh) && <CanhBao text={canhBaoTuoi(hs.ngay_sinh)} />} />
@@ -478,9 +409,9 @@ function StudentCard({ hs, children }) {
           <InfoRow gon={gon} icon={<FaCar />} label={gon ? "Hạng" : "Hạng đăng ký"} value={(hs.loai_hinh || hs.hang) && chip(hs.loai_hinh || `Hạng ${hs.hang}`)} />
           <InfoRow gon={gon} icon={<FaHeartbeat />} label={gon ? "Khám SK" : "Khám sức khoẻ"} value={hs.kham_suc_khoe && chip(hs.kham_suc_khoe)}
             extra={hs.kham_suc_khoe === KHAM_SK_TU_KHAM && (
-              <div className="mt-0.5 text-xs font-medium text-slate-600">
+              <span className="ml-1.5 whitespace-nowrap text-xs font-medium text-slate-600">
                 Ngày khám: {hs.ngay_kham ? <b>{fmtDate(hs.ngay_kham)}</b> : <i className="text-red-400">chưa nhập</i>}
-              </div>
+              </span>
             )} />
           <InfoRow gon={gon} icon={<FaIdCard />} label={gon ? "GPLX" : "Đã có GPLX"} value={hs.gplx_hang || hs.gplx_so
             ? `Hạng ${hs.gplx_hang || "?"}${hs.gplx_so ? ` · số ${hs.gplx_so}` : ""}${hs.gplx_ngay_cap ? ` · cấp ${fmtDate(hs.gplx_ngay_cap)}` : ""}`
@@ -488,12 +419,7 @@ function StudentCard({ hs, children }) {
         </div>
       </div>
       {(hs.lop_vao_khoa || hs.lop_id) && <DaVaoKhoa hs={hs} />}
-      {!gon && (
-        <div className="mt-3">
-          <PhaiThuBox hs={hs} />
-          <ChietKhauNote hs={hs} className="mt-2" />
-        </div>
-      )}
+      {!gon && <ChietKhauNote hs={hs} className="mt-3" />}
       {children}
     </BluePanel>
   );
@@ -516,17 +442,6 @@ function KhamSucKhoeFields({ form, khoa }) {
       )}
     </div>
   );
-}
-
-// Số tiền phải thu cập nhật ngay khi NV đổi loại hình / khám SK trên form
-function PhaiThuForm({ form, hs }) {
-  const loai_hinh = Form.useWatch("loai_hinh", form);
-  const kham_suc_khoe = Form.useWatch("kham_suc_khoe", form);
-  const gplx_hang = Form.useWatch("gplx_hang", form);
-  const dau_moi = Form.useWatch("dau_moi", form); // giá riêng theo CTV
-  const loai_dau_moi = Form.useWatch("loai_dau_moi", form); // bảng giá ô tô theo đầu mối TT / LK / CBNV
-  const ma_tinh_tien = Form.useWatch("ma_tinh_tien", form); // mã tính tiền riêng (dòng thêm bảng giá ô tô)
-  return <PhaiThuBox compact hs={{ loai_hinh, kham_suc_khoe, gplx_hang, dau_moi, loai_dau_moi, ma_tinh_tien, thoi_gian_khai: hs?.thoi_gian_khai, tong_thu: hs?.tong_thu, tien_duoc_chuyen: hs?.tien_duoc_chuyen, chiet_khau: hs?.chiet_khau, trang_thai: hs?.trang_thai }} />;
 }
 
 // ─── Bước 1: nhập / bổ sung thông tin ─────────────────────────────
@@ -552,11 +467,14 @@ function fromFormValues(v) {
   return {
     ...v,
     hang: hangTuLoaiHinh(v.loai_hinh) || undefined,
-    // để trống / chọn TT = TT (trung tâm); có tên: giữ CBNV nếu NV đã chọn, còn lại là LK
+    // tên đầu mối để trống = TT (trung tâm). Ô tô: giữ loại hình NV đã chọn (TT / LK / CBNV, kể cả TT có tên đầu mối);
+    // mô tô (không chọn loại hình): có tên = LK, không thì TT
     ...(() => {
       const ten = String(v.dau_moi || "").trim();
-      if (!ten || ten === DAU_MOI_MAC_DINH || v.loai_dau_moi === "TT") return { dau_moi: DAU_MOI_MAC_DINH, loai_dau_moi: "TT" };
-      return { dau_moi: ten, loai_dau_moi: v.loai_dau_moi === "CBNV" ? "CBNV" : "LK" };
+      const coTen = !!ten && ten !== DAU_MOI_MAC_DINH;
+      const oto = /^Hạng (B|C)/.test(v.loai_hinh || "");
+      const loai = oto && ["TT", "LK", "CBNV"].includes(v.loai_dau_moi) ? v.loai_dau_moi : coTen ? "LK" : "TT";
+      return { dau_moi: coTen ? ten : DAU_MOI_MAC_DINH, loai_dau_moi: loai };
     })(),
     ngay_sinh: v.ngay_sinh ? v.ngay_sinh.format("YYYY-MM-DD") : null,
     ngay_cap_cccd: v.ngay_cap_cccd ? v.ngay_cap_cccd.format("YYYY-MM-DD") : null,
@@ -1431,21 +1349,12 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                           <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" disabled={daThuKt} />
                         </Form.Item>
                       </div>
-                      {oto !== true && (
-                        <div className="sm:col-span-2 mb-3">
-                          <PhaiThuForm form={form} hs={hs} />
-                        </div>
-                      )}
                       {oto === true ? (
                         // Ô tô: khoá học / đầu mối / ghi chú là ô của form này, hiển thị ở khung "Thông tin tuyển sinh" bên trái
                         tsEl && createPortal(
                           <>
-                            <TuyenSinhCard form={form} hs={hs} khoa={daThuKt} />
-                            {/* số tiền phải thu tính ngay theo hạng / khám SK đang chọn trên form */}
-                            <div className="shrink-0">
-                              <PhaiThuForm form={form} hs={hs} />
-                              {hs && <ChietKhauNote hs={hs} className="mt-2" />}
-                            </div>
+                            <TuyenSinhCard hs={hs} khoa={daThuKt} />
+                            {hs && <ChietKhauNote hs={hs} className="shrink-0" />}
                           </>,
                           tsEl,
                         )
@@ -1466,11 +1375,6 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         </>
                       )}
                     </Form>
-                    {oto === true && (
-                      <div className="mt-auto shrink-0 pt-2">
-                        <PhaiThuForm form={form} hs={hs} />
-                      </div>
-                    )}
                   </div>
                 )}
                 {step === 1 && hs && <ChupAnhStep hs={hs} onSaved={setHs} />}
@@ -1498,6 +1402,11 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         {st.label}
                       </div>
                       <div className="text-[12px] text-slate-700">Thời gian khai: {fmtDateTime(hs.thoi_gian_khai)}</div>
+                      {/* KT: kế toán đã thu đủ học phí · Khoá: đã vào khoá */}
+                      <div className="mt-0.5 flex items-center gap-3 text-[12.5px] font-semibold text-slate-700">
+                        <TrangThaiVX label="KT" ok={hs.kt_xong} title={hs.kt_xong ? "Kế toán đã thu tiền" : "Chưa hoàn thiện học phí"} />
+                        <TrangThaiVX label="Khoá" ok={hs.vao_khoa} title={hs.vao_khoa ? "Đã vào khoá" : "Chưa vào khoá"} />
+                      </div>
                       {daThuKt && (
                         <div className="flex items-center gap-1 text-[12.5px] font-bold text-green-700">
                           <CheckCircleFilled /> Đã thu: {fmtDateTime(hs.kt_thu_at)}

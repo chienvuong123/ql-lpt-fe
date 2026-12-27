@@ -185,6 +185,10 @@ function ThongTin({ row, khoan }) {
         <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13.5px] text-red-700">
           <div className="flex items-center gap-2 font-bold"><FaUserSlash /> Bỏ học{row.ly_do_bo_hoc ? ` - ${row.ly_do_bo_hoc}` : ""}</div>
           {row.bo_hoc_so_tien_cu ? <div className="mt-0.5">Học phí về 0 — số tiền trước đó: <b>{fmtTien(row.bo_hoc_so_tien_cu)}</b></div> : null}
+          {row.chuyen_den_id ? (
+            <div className="mt-0.5">Giữ lại để chuyển: <b>{fmtTien(row.chuyen_so_tien)}</b> sang <b>{row.chuyen_den_ten || `#${row.chuyen_den_id}`}</b>
+              {row.kt_bo_hoc_at ? " — đã chuyển" : " — chuyển khi kế toán duyệt bỏ học"}</div>
+          ) : null}
           {row.kt_bo_hoc_at ? (
             <div className="mt-0.5">
               Kế toán đã duyệt {fmtGio(row.kt_bo_hoc_at)}{row.kt_bo_hoc_nguoi ? ` bởi ${row.kt_bo_hoc_nguoi}` : ""}
@@ -398,6 +402,14 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
         <div>
           <div className="mb-1">{chonBoHoc.map((r) => `${r.ho_ten} (${r.ma_ho_so})`).join(", ")}</div>
           <div className="mb-2 text-slate-600">Sau khi duyệt, học phí của các học viên này về <b>0</b> (vẫn lưu số tiền cũ đã nộp).</div>
+          {chonBoHoc.some((r) => r.chuyen_den_id) && (
+            <div className="mb-2 rounded-lg bg-blue-50 px-3 py-2 text-[13px] text-blue-800">
+              <div className="font-semibold">Xác nhận chuyển học phí:</div>
+              {chonBoHoc.filter((r) => r.chuyen_den_id).map((r) => (
+                <div key={r.id}>{r.ho_ten} → <b>{r.chuyen_den_ten}</b>: {fmtTien(r.chuyen_so_tien)}</div>
+              ))}
+            </div>
+          )}
           <div className="mb-1 font-semibold">Ghi chú của kế toán</div>
           <Input.TextArea rows={3} maxLength={500} placeholder="VD: đã hoàn tiền cho HV / giữ tiền chuyển HV khác..."
             onChange={(e) => { gc = e.target.value; }} />
@@ -469,6 +481,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       "Số phiếu thu": (r.phieu_thu || []).map((p) => p.so_phieu).join(", "),
       "Lý do bỏ học": r.bo_hoc ? r.ly_do_bo_hoc || "" : "",
       "Số tiền trước bỏ học": r.bo_hoc ? r.bo_hoc_so_tien_cu ?? "" : "",
+      "Chuyển học phí cho": r.chuyen_den_id ? `${r.chuyen_den_ten || ""} (${r.chuyen_so_tien || 0})` : "",
       "Người duyệt bỏ học": r.kt_bo_hoc_nguoi || "",
       "Ghi chú KT": r.kt_bo_hoc_ghi_chu || "",
     }));
@@ -635,6 +648,8 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                         { title: "Họ và tên", dataIndex: "ho_ten", width: 170, ellipsis: true },
                         { title: "Lý do bỏ học", dataIndex: "ly_do_bo_hoc", width: 200, ellipsis: true, render: (v) => <span className="text-red-600">{v || "—"}</span> },
                         { title: "Số tiền trước đó", dataIndex: "bo_hoc_so_tien_cu", width: 140, align: "right", render: (v) => <b className="whitespace-nowrap text-red-600">{fmtTien(v || 0)}</b> },
+                        { title: "Chuyển học phí cho", dataIndex: "chuyen_den_ten", width: 220, ellipsis: true,
+                          render: (v, r) => (r.chuyen_den_id ? <span className="whitespace-nowrap">{v} · <b>{fmtTien(r.chuyen_so_tien)}</b></span> : "—") },
                         { title: "Thời gian duyệt", dataIndex: "kt_bo_hoc_at", width: 160, render: (v) => <span className="whitespace-nowrap">{fmtGio(v)}</span> },
                         { title: "Người duyệt", dataIndex: "kt_bo_hoc_nguoi", width: 160, ellipsis: true, render: (v) => v || "—" },
                         { title: "Ghi chú KT", dataIndex: "kt_bo_hoc_ghi_chu", width: 220, ellipsis: true, render: (v) => v || "—" },

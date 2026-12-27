@@ -282,6 +282,7 @@ function BoHocModal({ hs, open, onClose, onDone }) {
   const [lyDo, setLyDo] = useState("");
   const [vaoKhoa, setVaoKhoa] = useState(false);
   const [xuLy, setXuLy] = useState("giu");
+  const [den, setDen] = useState(); // giữ lại -> HV nhận học phí (kế toán duyệt & xác nhận chuyển)
   const [loading, setLoading] = useState(false);
   const khoa = hs.khoa_da_vao;
   useEffect(() => {
@@ -289,13 +290,15 @@ function BoHocModal({ hs, open, onClose, onDone }) {
       setLyDo("");
       setVaoKhoa(!!khoa);
       setXuLy("giu");
+      setDen(undefined);
     }
   }, [open, khoa]);
+  const canChonHv = !vaoKhoa && xuLy === "giu";
   const ok = async () => {
     setLoading(true);
     try {
-      await boHocHoSo(hs.id, { ly_do: lyDo, da_vao_khoa: vaoKhoa, xu_ly_tien: xuLy });
-      message.success("Đã chuyển học viên sang bỏ học");
+      await boHocHoSo(hs.id, { ly_do: lyDo, da_vao_khoa: vaoKhoa, xu_ly_tien: xuLy, den_id: canChonHv ? den : undefined });
+      message.success(canChonHv ? "Đã chuyển học viên sang bỏ học — gửi kế toán (Nộp KT) để duyệt chuyển học phí" : "Đã chuyển học viên sang bỏ học");
       onDone();
     } catch (e) {
       message.error(errMsg(e));
@@ -305,7 +308,7 @@ function BoHocModal({ hs, open, onClose, onDone }) {
   };
   return (
     <Modal open={open} onCancel={onClose} title="Cho học viên bỏ học" okText="Xác nhận bỏ học"
-      onOk={ok} okButtonProps={{ danger: true, loading, disabled: !lyDo.trim() }} destroyOnHidden>
+      onOk={ok} okButtonProps={{ danger: true, loading, disabled: !lyDo.trim() || (canChonHv && !den) }} destroyOnHidden>
       <TomTat hs={hs} />
       <Field label="Lý do bỏ học">
         <Input.TextArea rows={2} value={lyDo} onChange={(e) => setLyDo(e.target.value)} />
@@ -320,6 +323,14 @@ function BoHocModal({ hs, open, onClose, onDone }) {
           <Radio.Group value={xuLy} onChange={(e) => setXuLy(e.target.value)}
             options={[{ value: "giu", label: "Giữ lại để chuyển cho HV khác" }, { value: "hoan", label: "Hoàn tiền cho học viên" }]} />
         </Field>
+      )}
+      {canChonHv && (
+        <>
+          <Field label="Chuyển học phí cho học viên">
+            <ChonHocVien value={den} onChange={setDen} excludeId={hs.id} />
+          </Field>
+          <Alert type="info" showIcon message="Gửi kế toán (Nộp KT) để duyệt bỏ học — kế toán xác nhận thì học phí mới được chuyển sang học viên này. Học viên bỏ học không hiện ở danh sách vào khoá." />
+        </>
       )}
     </Modal>
   );

@@ -16,6 +16,7 @@ api.interceptors.request.use((config) => {
 const unwrap = (p) => p.then((r) => r.data);
 
 export const getThongKeTiepSinh = (params) => unwrap(api.get("/thong-ke", { params }));
+export const getDemCanXuLy = () => unwrap(api.get("/dem-can-xu-ly"));
 export const getDanhSachHoSo = (params) => unwrap(api.get("/ho-so", { params }));
 export const getChiTietHoSo = (id) => unwrap(api.get(`/ho-so/${id}`));
 export const taoHoSo = (body) => unwrap(api.post("/ho-so", body));
@@ -67,6 +68,7 @@ export const nopKeToanTiepSinh = (body) => unwrap(api.post("/nop-ke-toan", body)
 
 // Phòng kế toán: thu phí hồ sơ tiếp sinh đã nộp KT
 export const getKtThongKe = (params) => unwrap(api.get("/ke-toan/thong-ke", { params }));
+export const getKtDemCanXuLy = () => unwrap(api.get("/ke-toan/dem-can-xu-ly"));
 export const getKtDanhSach = (params) => unwrap(api.get("/ke-toan/ho-so", { params }));
 export const getKtSoPhieu = () => unwrap(api.get("/ke-toan/so-phieu"));
 export const getKtChiTiet = (id) => unwrap(api.get(`/ke-toan/ho-so/${id}`));
