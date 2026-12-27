@@ -6,6 +6,14 @@ export const PHAN_THI = [
     { key: "duong_truong", label: "Đường trường", short: "Đường", color: "#f59e0b" },
 ];
 
+// Mô tô (hạng A...) chỉ có Lý thuyết + Thực hành (điểm thực hành nằm ở phần sa hình của file XML)
+export const PHAN_THI_MOTO = [
+    PHAN_THI[0],
+    { key: "sa_hinh", label: "Thực hành", short: "TH", color: "#16a34a" },
+];
+export const laHangMoto = (hang) => /^\s*A/i.test(String(hang || ""));
+export const phanThiTheoHang = (hang) => (laHangMoto(hang) ? PHAN_THI_MOTO : PHAN_THI);
+
 // Trạng thái từng phần thi (backend: satHach.service TRANG_THAI)
 export const TRANG_THAI_PHAN = {
     DAT: { label: "Đạt", color: "success" },

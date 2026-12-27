@@ -442,7 +442,11 @@ function App() {
               />
               <Route
                 path="ket-qua-sat-hach"
-                element={<GuardedRoute path="/ket-qua-sat-hach" element={<KetQuaSatHach />} />}
+                element={<GuardedRoute path="/ket-qua-sat-hach" element={<KetQuaSatHach key="moto" />} />}
+              />
+              <Route
+                path="ket-qua-sat-hach-o-to"
+                element={<GuardedRoute path="/ket-qua-sat-hach-o-to" element={<KetQuaSatHach key="oto" oto />} />}
               />
               <Route
                 path="tiep-sinh"

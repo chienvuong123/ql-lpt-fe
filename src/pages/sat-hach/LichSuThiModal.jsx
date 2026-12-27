@@ -2,7 +2,7 @@ import React from "react";
 import { Modal, Table } from "antd";
 import { useQuery } from "@tanstack/react-query";
 import { getLichSuSatHach } from "../../apis/apiSatHach";
-import { PHAN_THI, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
+import { phanThiTheoHang, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
 import { KetQuaTag, PhanThiTag } from "./SatHachTags";
 
 const LichSuThiModal = ({ open, onClose, thiSinh }) => {
@@ -25,7 +25,7 @@ const LichSuThiModal = ({ open, onClose, thiSinh }) => {
         { title: "SBD", dataIndex: "so_bao_danh", width: 70, render: formatSbd },
         { title: "Hạng", dataIndex: "hang_gplx", width: 70 },
         { title: "Nội dung", dataIndex: "noi_dung_sh_ten", width: 170 },
-        ...PHAN_THI.map((p) => ({
+        ...phanThiTheoHang(thiSinh?.hang_gplx).map((p) => ({
             title: p.label,
             dataIndex: p.key,
             align: "center",

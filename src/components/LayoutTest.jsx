@@ -129,6 +129,7 @@ const menuPathMap = {
   "khai-giang": "/khai-giang",
   "khai-giang-o-to": "/khai-giang-o-to",
   "ket-qua-sat-hach": "/ket-qua-sat-hach",
+  "ket-qua-sat-hach-o-to": "/ket-qua-sat-hach-o-to",
   "tiep-sinh": "/tiep-sinh",
   "tiep-nhan-ho-so": "/tiep-nhan-ho-so",
   "nhap-anh-cccd": "/nhap-anh-cccd",
@@ -360,7 +361,8 @@ const LayoutTest = () => {
       icon: <TrophyOutlined />,
       label: "Sát hạch",
       children: [
-        { key: "ket-qua-sat-hach", label: "Kết quả sát hạch" },
+        { key: "ket-qua-sat-hach", label: "Sát hạch mô tô" },
+        { key: "ket-qua-sat-hach-o-to", label: "Sát hạch ô tô" },
       ],
     },
     {

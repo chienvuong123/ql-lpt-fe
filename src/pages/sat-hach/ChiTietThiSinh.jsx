@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Button, Empty, Image, Tooltip } from "antd";
 import { ExportOutlined, UserOutlined } from "@ant-design/icons";
 import { getAnhSatHachUrl } from "../../apis/apiSatHach";
-import { KET_QUA, PHAN_THI, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
+import { KET_QUA, phanThiTheoHang, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
 import { PhanThiTag } from "./SatHachTags";
 import LichSuThiModal from "./LichSuThiModal";
 
@@ -85,7 +85,7 @@ const ChiTietThiSinh = ({ thiSinh }) => {
                         </span>
                     </div>
                     <div className="divide-y divide-gray-100 rounded-lg border border-gray-100">
-                        {PHAN_THI.map((p) => (
+                        {phanThiTheoHang(thiSinh.hang_gplx).map((p) => (
                             <div key={p.key} className="flex items-center justify-between px-3 py-1.5 text-[13px]">
                                 <span className="flex items-center gap-2">
                                     <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: p.color }} />

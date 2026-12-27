@@ -123,7 +123,8 @@ export const PERMISSION_TREE_TEMPLATE = [
     key: "sat-hach",
     name: "Sát hạch",
     children: [
-      { key: "ket-qua-sat-hach", name: "Kết quả sát hạch", route: "/ket-qua-sat-hach" },
+      { key: "ket-qua-sat-hach", name: "Kết quả sát hạch mô tô", route: "/ket-qua-sat-hach" },
+      { key: "ket-qua-sat-hach-o-to", name: "Kết quả sát hạch ô tô", route: "/ket-qua-sat-hach-o-to" },
     ],
   },
   {
@@ -214,6 +215,7 @@ const ROUTE_O_TO_THEO = {
   "/tiep-nhan-ho-so-o-to": "/tiep-nhan-ho-so",
   "/ke-toan-o-to": "/ke-toan",
   "/khai-giang-o-to": "/khai-giang",
+  "/ket-qua-sat-hach-o-to": "/ket-qua-sat-hach",
 };
 
 export const checkPermission = (path, action) => {

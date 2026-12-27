@@ -18,7 +18,7 @@ import { getKetQuaKySatHach, getKySatHachList, getThongKeCacKySatHach } from "..
 import { usePermission } from "../../util/permission";
 import ImportSatHachModal from "./ImportSatHachModal";
 import ChiTietThiSinh from "./ChiTietThiSinh";
-import { KET_QUA, PHAN_THI, TRANG_THAI_PHAN, boDau, diemText, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
+import { KET_QUA, PHAN_THI, PHAN_THI_MOTO, TRANG_THAI_PHAN, boDau, diemText, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
 import { KetQuaTag, PhanThiTag } from "./SatHachTags";
 import "./satHach.css";
 
@@ -84,7 +84,11 @@ const TABS = [
     { value: "CHUA_HOAN_THANH", label: "Chưa hoàn thành" },
 ];
 
-const KetQuaSatHach = () => {
+/** Kết quả sát hạch — tách 2 màn: Mô tô (/ket-qua-sat-hach, hạng A...) và Ô tô (oto, /ket-qua-sat-hach-o-to) */
+const KetQuaSatHach = ({ oto = false }) => {
+    const loai = oto ? "oto" : "moto";
+    const tenLoai = oto ? "ô tô" : "mô tô";
+    const PHAN = oto ? PHAN_THI : PHAN_THI_MOTO;
     const { canEdit } = usePermission();
     const queryClient = useQueryClient();
 
@@ -117,8 +121,8 @@ const KetQuaSatHach = () => {
     });
 
     const { data: kyList = [], isLoading: loadingKy } = useQuery({
-        queryKey: ["kySatHachList"],
-        queryFn: getKySatHachList,
+        queryKey: ["kySatHachList", loai],
+        queryFn: () => getKySatHachList(loai),
     });
 
     // Mặc định xem kỳ mới nhất
@@ -131,14 +135,14 @@ const KetQuaSatHach = () => {
     };
 
     const { data: ketQua, isFetching: loadingKetQua } = useQuery({
-        queryKey: ["ketQuaKySatHach", maKySh],
-        queryFn: () => getKetQuaKySatHach(maKySh),
+        queryKey: ["ketQuaKySatHach", maKySh, loai],
+        queryFn: () => getKetQuaKySatHach(maKySh, loai),
         enabled: !!maKySh,
     });
 
     const { data: thongKeCacKy = [] } = useQuery({
-        queryKey: ["thongKeCacKySatHach", maKySh],
-        queryFn: () => getThongKeCacKySatHach(maKySh, 5),
+        queryKey: ["thongKeCacKySatHach", maKySh, loai],
+        queryFn: () => getThongKeCacKySatHach(maKySh, 5, loai),
         enabled: !!maKySh,
     });
 
@@ -225,7 +229,7 @@ const KetQuaSatHach = () => {
             "Khóa học": r.ma_khoa_hoc,
             "Nội dung SH": r.noi_dung_sh_ten,
             ...Object.fromEntries(
-                PHAN_THI.flatMap((p) => [
+                PHAN.flatMap((p) => [
                     [`Điểm ${p.label}`, diemText(p.key, r[p.key])],
                     [`KQ ${p.label}`, ptText(r[p.key])],
                 ]),
@@ -236,7 +240,7 @@ const KetQuaSatHach = () => {
         const wb = XLSX.utils.book_new();
         XLSX.utils.book_append_sheet(wb, ws, "KetQuaSatHach");
         const ten = kyHienTai?.ten_ky_sh || kyHienTai?.ma_ky_sh || "sat-hach";
-        XLSX.writeFile(wb, `KetQuaSatHach_${ten}_${dayjs().format("YYYYMMDD_HHmm")}.xlsx`);
+        XLSX.writeFile(wb, `KetQuaSatHach_${oto ? "OTo" : "MoTo"}_${ten}_${dayjs().format("YYYYMMDD_HHmm")}.xlsx`);
     };
 
     const columns = [
@@ -258,7 +262,7 @@ const KetQuaSatHach = () => {
         },
         { title: "Ngày sinh", dataIndex: "ngay_sinh", width: 100, render: formatDate },
         { title: "Hạng", dataIndex: "hang_gplx", width: 60, align: "center" },
-        ...PHAN_THI.map((p) => ({
+        ...PHAN.map((p) => ({
             title: <span style={{ color: p.color }}>{p.label}</span>,
             dataIndex: p.key,
             width: 120,
@@ -294,8 +298,8 @@ const KetQuaSatHach = () => {
                     <div className="flex items-center gap-3">
                         <CarOutlined style={{ fontSize: 30, color: "#1a56db" }} />
                         <div>
-                            <div className="text-2xl font-bold leading-tight text-[#1a3fa8]">Quản lý kết quả sát hạch</div>
-                            <div className="text-[13px] text-gray-500">Theo dõi kết quả và thống kê chi tiết từng kỳ thi</div>
+                            <div className="text-2xl font-bold leading-tight text-[#1a3fa8]">Kết quả sát hạch {tenLoai}</div>
+                            <div className="text-[13px] text-gray-500">Theo dõi kết quả và thống kê chi tiết từng kỳ thi — chỉ thí sinh {oto ? "hạng ô tô (B, C1...)" : "hạng mô tô (A, A1...)"}</div>
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -320,7 +324,7 @@ const KetQuaSatHach = () => {
                             value={maKySh}
                             onChange={chonKy}
                             options={kyOptions}
-                            placeholder="Chưa có kỳ sát hạch — hãy import file XML"
+                            placeholder={`Chưa có kỳ sát hạch ${tenLoai} — hãy import file XML`}
                             showSearch
                             optionFilterProp="label"
                         />
@@ -348,7 +352,7 @@ const KetQuaSatHach = () => {
 
                 {chuaCoDuLieu ? (
                     <div className={`${BOX} flex flex-1 items-center justify-center`}>
-                        <Empty description="Chưa có dữ liệu sát hạch. Bấm 'Import XML ngày thi' để thêm dữ liệu." />
+                        <Empty description={`Chưa có dữ liệu sát hạch ${tenLoai}. Bấm 'Import XML ngày thi' để thêm dữ liệu.`} />
                     </div>
                 ) : (
                     <>
@@ -390,8 +394,8 @@ const KetQuaSatHach = () => {
                         <div className="grid shrink-0 grid-cols-1 gap-3 @4xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                             <div className={`${BOX} px-4 py-2.5`}>
                                 <div className="mb-2 text-[15px] font-semibold">Thống kê kết quả từng phần thi</div>
-                                <div className="grid grid-cols-3 gap-2">
-                                    {PHAN_THI.map((p) => (
+                                <div className={`grid gap-2 ${PHAN.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                                    {PHAN.map((p) => (
                                         <PhanThiStat key={p.key} phan={p} stat={thongKe?.phan?.[p.key]} />
                                     ))}
                                 </div>
@@ -411,7 +415,7 @@ const KetQuaSatHach = () => {
                                                 formatter={(v) => (v == null ? "—" : `${v}%`)}
                                             />
                                             <Legend layout="vertical" align="right" verticalAlign="middle" iconSize={10} wrapperStyle={{ fontSize: 13 }} />
-                                            {PHAN_THI.map((p) => (
+                                            {PHAN.map((p) => (
                                                 <Bar key={p.key} dataKey={p.key} name={p.label} fill={p.color} maxBarSize={60}>
                                                     <LabelList dataKey={p.key} position="top" fontSize={11} formatter={(v) => (v == null ? "" : `${v}%`)} />
                                                 </Bar>
@@ -493,7 +497,7 @@ const KetQuaSatHach = () => {
                     </>
                 )}
 
-                <ImportSatHachModal open={openImport} onClose={() => setOpenImport(false)} onImported={handleImported} />
+                <ImportSatHachModal oto={oto} open={openImport} onClose={() => setOpenImport(false)} onImported={handleImported} />
                 {loadingKetQua && !ketQua && <Spin fullscreen />}
             </div>
         </div>
