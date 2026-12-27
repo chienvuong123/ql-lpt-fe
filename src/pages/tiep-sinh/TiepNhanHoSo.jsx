@@ -33,6 +33,7 @@ import OcrCccdModal from "./OcrCccdModal";
 import { NghiepVuButtons, coNghiepVu } from "./NghiepVuHoSo";
 import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
+import CaiDatBieuMauModal from "./CaiDatBieuMauModal";
 import { MAU_DON, mauTheoHang, renderForms, printForms, downloadWord, ngayLamDonMacDinh } from "./mauDon";
 
 const STEPS = [
@@ -832,10 +833,10 @@ function DuyetStep({ hs }) {
 
 // ─── Bước 4: in ─────────────────────────────
 // Xem trước đúng file Word đã điền (cùng nguồn với bản in)
-function XemTruocMau({ hs, forms }) {
+function XemTruocMau({ hs, forms, mauVer = 0 }) {
   const ref = useRef(null);
   const formsKey = forms.join(",");
-  const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}`;
+  const key = `${hs.id}|${hs.updated_at}|${hs.ngay_lam_don || ""}|${formsKey}|${mauVer}`;
   const [done, setDone] = useState({ key: null, err: null }); // lần hiển thị gần nhất
   const loading = done.key !== key;
   const err = done.key === key ? done.err : null;
@@ -865,6 +866,10 @@ function XemTruocMau({ hs, forms }) {
 
 function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
   const [loadingKey, setLoadingKey] = useState(null);
+  // Cài đặt đường dẫn biểu mẫu (chỉ admin) — lưu xong vẽ lại bản xem trước
+  const laAdmin = sessionStorage.getItem("role_id") === "1";
+  const [moCaiDat, setMoCaiDat] = useState(false);
+  const [mauVer, setMauVer] = useState(0);
   const daDuyet = hs.trang_thai === "da_duyet" || hs.trang_thai === "da_in";
   const taiWord = async (key) => {
     setLoadingKey(key);
@@ -891,6 +896,11 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
           {!ngayLam?.isSame(ngayLamDonMacDinh(hs), "day") && (
             <Button size="small" type="link" className="!px-0" onClick={() => setNgayLam(ngayLamDonMacDinh(hs))}>Về ngày khai</Button>
           )}
+          {laAdmin && (
+            <Tooltip title="Cài đặt biểu mẫu: thư mục / file Word dùng để in">
+              <Button icon={<SettingOutlined />} onClick={() => setMoCaiDat(true)} />
+            </Tooltip>
+          )}
         </span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
@@ -910,11 +920,12 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
       </div>
       <div className="relative min-h-[260px] flex-1 overflow-auto rounded-xl border border-slate-200 bg-slate-100 p-3">
         {forms.length ? (
-          <XemTruocMau hs={{ ...hs, ngay_lam_don: ngayLam?.format("YYYY-MM-DD") }} forms={forms} />
+          <XemTruocMau hs={{ ...hs, ngay_lam_don: ngayLam?.format("YYYY-MM-DD") }} forms={forms} mauVer={mauVer} />
         ) : (
           <Empty description="Chọn ít nhất 1 mẫu đơn để in" className="py-16" />
         )}
       </div>
+      {moCaiDat && <CaiDatBieuMauModal open onClose={() => setMoCaiDat(false)} onSaved={() => setMauVer((v) => v + 1)} />}
     </div>
   );
 }

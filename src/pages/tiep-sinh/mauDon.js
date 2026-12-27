@@ -132,10 +132,22 @@ const RENDER_OPTS = {
  * Hiển thị các mẫu đã điền vào container (xem trước / bản in).
  * Trả về false nếu bị huỷ (isCancelled) giữa chừng.
  */
+// Biểu mẫu đã sửa trong thư mục biểu mẫu của máy chủ: Đơn đề nghị đã sửa -> xem / in đúng file Word đó (thay bản HTML dựng sẵn)
+async function layMauDaSua() {
+  try {
+    const r = await axios.get(`${baseURL}/tiep-sinh/mau-don-da-sua`, { params: { t: Date.now() } });
+    return r.data?.data || {};
+  } catch {
+    return {};
+  }
+}
+
 export async function renderForms(container, hs, keys, { isCancelled } = {}) {
   const { renderAsync } = await import("docx-preview");
   const list = sapXep(keys);
-  const blobs = await Promise.all(list.map((k) => (MAU_HTML[k] ? null : taiDocx(hs.id, k, ngayLamDon(hs).format("YYYY-MM-DD")).then((r) => r.data))));
+  const daSua = list.includes("don_de_nghi") ? await layMauDaSua() : {};
+  const dungHtml = (k) => !!MAU_HTML[k] && !daSua[k];
+  const blobs = await Promise.all(list.map((k) => (dungHtml(k) ? null : taiDocx(hs.id, k, ngayLamDon(hs).format("YYYY-MM-DD")).then((r) => r.data))));
   if (isCancelled?.()) return false;
   // QR chứa mã hồ sơ (in lên Đơn đề nghị)
   const qr = list.includes("don_de_nghi") && hs.ma_ho_so
@@ -147,7 +159,7 @@ export async function renderForms(container, hs, keys, { isCancelled } = {}) {
   for (let i = 0; i < list.length; i++) {
     const box = doc.createElement("div");
     container.appendChild(box);
-    if (MAU_HTML[list[i]]) {
+    if (dungHtml(list[i])) {
       box.className = "docx-wrapper mau-html";
       box.innerHTML = MAU_HTML[list[i]](hs, { qr });
     } else {

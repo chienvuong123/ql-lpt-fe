@@ -171,3 +171,8 @@ export const tdDieuChinhHv = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/h
 /** Đào tạo gửi kế toán sau khi nhập DS hàng loạt (đợt mã DT...) */
 export const xlGuiKeToan = (body) => unwrap(api.post("/xep-lop/gui-ke-toan", body));
 export const tdXacThuc = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/xac-thuc`, { huy }));
+
+// Cài đặt đường dẫn biểu mẫu in (thư mục / từng file trên máy chủ) — chỉ admin
+export const getCaiDatBieuMau = () => unwrap(api.get("/bieu-mau"));
+export const quetThuMucBieuMau = (thu_muc) => unwrap(api.post("/bieu-mau/quet", { thu_muc }));
+export const luuCaiDatBieuMau = (body) => unwrap(api.put("/bieu-mau", body));
