@@ -139,7 +139,8 @@ const menuPathMap = {
 const LayoutTest = () => {
   const [collapsed, setCollapsed] = useState(false);
   const name = sessionStorage.getItem("name");
-  const token = sessionStorage.getItem("token");
+  // Vào được khi đã đăng nhập hệ thống chính (DAT có thể bỏ qua ở chế độ "Chỉ hệ thống chính")
+  const token = sessionStorage.getItem("userToken") || sessionStorage.getItem("token");
 
   const navigate = useNavigate();
   const location = useLocation();

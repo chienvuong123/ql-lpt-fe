@@ -9,7 +9,8 @@ const { Header, Content } = Layout;
 export default function LayoutDashboard() {
   const navigate = useNavigate();
   const name = sessionStorage.getItem("name");
-  const token = sessionStorage.getItem("token");
+  // Vào được khi đã đăng nhập hệ thống chính (DAT có thể bỏ qua ở chế độ "Chỉ hệ thống chính")
+  const token = sessionStorage.getItem("userToken") || sessionStorage.getItem("token");
 
   useEffect(() => {
     if (!token) {

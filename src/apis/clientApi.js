@@ -34,6 +34,11 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // Đăng nhập ở chế độ "Chỉ hệ thống chính" (không có token DAT): không đá về trang đăng nhập
+    if (error.response?.status === 401 && !sessionStorage.getItem("token")) {
+      return Promise.reject(new Error("Chưa đăng nhập hệ thống DAT"));
+    }
+
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
       window.location.href = "/login";

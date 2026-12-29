@@ -11,6 +11,7 @@ import {
     UploadOutlined,
 } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import * as XLSX from "xlsx";
 import dayjs from "dayjs";
@@ -18,6 +19,7 @@ import { getKetQuaKySatHach, getKySatHachList, getThongKeCacKySatHach } from "..
 import { usePermission } from "../../util/permission";
 import ImportSatHachModal from "./ImportSatHachModal";
 import ChiTietThiSinh from "./ChiTietThiSinh";
+import TimHocVienModal from "./TimHocVienModal";
 import { KET_QUA, PHAN_THI, PHAN_THI_MOTO, TRANG_THAI_PHAN, boDau, diemText, formatDate, formatSbd, idThiSinh } from "./satHach.constants";
 import { KetQuaTag, PhanThiTag } from "./SatHachTags";
 import "./satHach.css";
@@ -101,6 +103,10 @@ const KetQuaSatHach = ({ oto = false }) => {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(10);
     const [sortSbd, setSortSbd] = useState(null);
+    const [tuKhoaChung, setTuKhoaChung] = useState("");
+    const [openTim, setOpenTim] = useState(false);
+    const navigate = useNavigate();
+    const location = useLocation();
 
     // Đo khung bảng để thân bảng cuộn bên trong khi chọn nhiều dòng/trang
     const tableBoxRef = useRef(null);
@@ -133,6 +139,33 @@ const KetQuaSatHach = ({ oto = false }) => {
         setSelectedId(null);
         setPage(1);
     };
+
+    // Mở đúng kỳ + chọn đúng thí sinh tìm được ở ô tìm kiếm chung
+    const moThiSinh = (r) => {
+        chonKy(r.ma_ky_sh);
+        setHang("ALL");
+        setTab("ALL");
+        setKeyword(r.so_cmt || r.ho_ten || "");
+        setSelectedId(idThiSinh(r));
+    };
+
+    const chonKetQuaTim = (r) => {
+        setOpenTim(false);
+        if (r.loai === loai) moThiSinh(r);
+        else
+            navigate(r.loai === "oto" ? "/ket-qua-sat-hach-o-to" : "/ket-qua-sat-hach", {
+                state: { moThiSinh: { ma_ky_sh: r.ma_ky_sh, so_cmt: r.so_cmt, ma_dk: r.ma_dk, ho_ten: r.ho_ten } },
+            });
+    };
+
+    // Được chuyển sang từ màn loại xe kia
+    useEffect(() => {
+        const r = location.state?.moThiSinh;
+        if (!r) return;
+        moThiSinh(r);
+        navigate(location.pathname, { replace: true, state: null });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.state]);
 
     const { data: ketQua, isFetching: loadingKetQua } = useQuery({
         queryKey: ["ketQuaKySatHach", maKySh, loai],
@@ -303,6 +336,19 @@ const KetQuaSatHach = ({ oto = false }) => {
                         </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                        <Input.Search
+                            size="large"
+                            allowClear
+                            style={{ width: 360 }}
+                            placeholder="Tìm học viên mọi kỳ (ô tô + mô tô): tên, CCCD..."
+                            value={tuKhoaChung}
+                            onChange={(e) => setTuKhoaChung(e.target.value)}
+                            onSearch={(v) => {
+                                if (v.trim().length < 2) return;
+                                setTuKhoaChung(v.trim());
+                                setOpenTim(true);
+                            }}
+                        />
                         {canEdit && (
                             <Button type="primary" size="large" icon={<UploadOutlined />} onClick={() => setOpenImport(true)}>
                                 Import XML ngày thi
@@ -497,6 +543,7 @@ const KetQuaSatHach = ({ oto = false }) => {
                     </>
                 )}
 
+                <TimHocVienModal open={openTim} tuKhoa={tuKhoaChung} onClose={() => setOpenTim(false)} onChon={chonKetQuaTim} />
                 <ImportSatHachModal oto={oto} open={openImport} onClose={() => setOpenImport(false)} onImported={handleImported} />
                 {loadingKetQua && !ketQua && <Spin fullscreen />}
             </div>

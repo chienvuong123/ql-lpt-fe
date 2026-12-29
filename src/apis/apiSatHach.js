@@ -58,3 +58,9 @@ export const getLichSuSatHach = async ({ soCmt, maDk, loai }) => {
 // id: CCCD của học viên (mã đăng ký nếu không có CCCD)
 export const getAnhSatHachUrl = (maKySh, id) =>
     `${baseURL}/sat-hach/anh/${encodeURIComponent(maKySh)}/${encodeURIComponent(id)}`;
+
+// Tìm học viên trong tất cả các kỳ (cả ô tô và mô tô)
+export const timKiemThiSinhSatHach = async (q) => {
+    const response = await axios.get(`${baseURL}/sat-hach/tim-kiem`, { params: { q } });
+    return response.data?.data || { tong: 0, rows: [] };
+};
