@@ -35,7 +35,7 @@ import { DauMoiGiaoVienInput } from "./DauMoiGiaoVien";
 import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
 import CaiDatBieuMauModal from "./CaiDatBieuMauModal";
-import { mauTheoHang, mauMacDinh, dsMauIn, renderForms, printForms, downloadWord, ngayLamDonMacDinh } from "./mauDon";
+import { mauTheoHang, mauMacDinh, dsMauIn, renderForms, printForms, downloadWord, ngayLamDonMacDinh, laHoSoOto } from "./mauDon";
 
 const STEPS = [
   { title: "Thông tin học viên", icon: <FaUser /> },
@@ -912,12 +912,18 @@ function InStep({ hs, forms, setForms, ngayLam, setNgayLam }) {
         {hs.so_lan_in > 0 && <span className="text-slate-500">Đã in {hs.so_lan_in} lần · lần đầu {fmtDateTime(hs.in_at)}</span>}
         {!daDuyet && <span className="text-red-500">Hồ sơ cần được duyệt trước khi in</span>}
         <span className="ml-auto flex items-center gap-2">
+          {laHoSoOto(hs) ? (
+            <span className="text-slate-500">Ngày làm đơn, học phí để trống cho học viên tự ghi</span>
+          ) : (
+          <>
           <Tooltip title="In trên Phiếu xác nhận, Đơn đề nghị, Đơn đăng ký tự học (hợp đồng giữ nguyên). Mặc định là ngày học viên khai hồ sơ">
             <span className="font-medium text-slate-700">Ngày làm đơn:</span>
           </Tooltip>
           <DatePicker format="DD/MM/YYYY" value={ngayLam} allowClear={false} className="w-[140px]"
             onChange={(v) => v && setNgayLam(v)} />
-          {!ngayLam?.isSame(ngayLamDonMacDinh(hs), "day") && (
+          </>
+          )}
+          {!laHoSoOto(hs) && !ngayLam?.isSame(ngayLamDonMacDinh(hs), "day") && (
             <Button size="small" type="link" className="!px-0" onClick={() => setNgayLam(ngayLamDonMacDinh(hs))}>Về ngày khai</Button>
           )}
           {dsMau?.thu_muc != null && (

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, DatePicker, Modal } from "antd";
-import { ngayLamDonMacDinh } from "./mauDon";
+import { laHoSoOto, ngayLamDonMacDinh } from "./mauDon";
 
 // eslint-disable-next-line react-refresh/only-export-components -- file chỉ xuất hàm mở hộp thoại
 function ONhapNgay({ hs, onChange }) {
@@ -27,6 +27,8 @@ function ONhapNgay({ hs, onChange }) {
 /** Hỏi ngày làm đơn trước khi in nhanh: trả về "YYYY-MM-DD", hoặc null nếu huỷ */
 export function chonNgayLamDon(hs) {
   let ngay = ngayLamDonMacDinh(hs);
+  // ô tô: biểu mẫu bỏ trống ngày làm đơn -> không hỏi
+  if (laHoSoOto(hs)) return Promise.resolve(ngay.format("YYYY-MM-DD"));
   return new Promise((resolve) => {
     Modal.confirm({
       title: `In hồ sơ ${hs.ma_ho_so || ""} — ${hs.ho_ten || ""}`,

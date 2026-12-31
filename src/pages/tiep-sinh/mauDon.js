@@ -42,6 +42,16 @@ export const ngayLamDonMacDinh = (hs) => {
   const v = hs?.thoi_gian_khai || hs?.created_at;
   return v ? dayjs(v) : dayjs();
 };
+/** Hồ sơ ô tô (B, B1, B2, C, C1): biểu mẫu bỏ trống ngày làm đơn + giá tiền, không in QR */
+export const laHoSoOto = (hs) => ["B", "B1", "B2", "C", "C1"].includes(String(hs?.hang || "").toUpperCase());
+/** Hạng đăng ký ô tô ghi rõ loại xe */
+const hangOto = (hs) => {
+  const h = String(hs.hang || "").toUpperCase();
+  const lh = String(hs.loai_hinh || "");
+  if (h === "B1" || /số tự động/i.test(lh)) return "B - Số tự động";
+  if (h === "B2" || h === "B" || /số sàn|cơ khí/i.test(lh)) return "B - Số cơ khí";
+  return h;
+};
 const ngayLamDon = (hs) => (hs.ngay_lam_don ? dayjs(hs.ngay_lam_don) : ngayLamDonMacDinh(hs));
 
 function taiDocx(id, key, ngay) {
@@ -65,7 +75,9 @@ const val = (v, dots = "...............................") => (v ? `<b>${esc(v)}<
 const PHOTO = `<div class="photo">Ảnh màu<br/>3 cm x 4 cm<br/>chụp không quá 06 tháng</div>`;
 
 function donDeNghiHtml(hs, { qr } = {}) {
+  const oto = laHoSoOto(hs);
   const nl = ngayLamDon(hs);
+  const dongNgay = oto ? "Hải Phòng, ngày ..... tháng ..... năm 20 ....." : `Hải Phòng, ngày ${nl.format("DD")} tháng ${nl.format("MM")} năm ${nl.format("YYYY")}`;
   return `<section class="docx mau-page">
     <!-- Quốc hiệu, tiêu ngữ + đường kẻ ngang; dưới: ảnh 3x4 trái · tên đơn + kính gửi; QR mã hồ sơ góc phải (chỉ mã QR) -->
     <div class="qh" style="text-align:center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br/><b>Độc lập - Tự do - Hạnh phúc</b>
@@ -77,18 +89,18 @@ function donDeNghiHtml(hs, { qr } = {}) {
         <p class="center"><b><i>Kính gửi</i></b>: Trung tâm GDNN &amp; SHLX Lập Phương Thành</p>
       </div>
     </div>
-    ${qr ? `<div class="qr"><img src="${qr}" alt="QR mã hồ sơ"/></div>` : ""}
+    ${qr && !oto ? `<div class="qr"><img src="${qr}" alt="QR mã hồ sơ"/></div>` : ""}
     <div class="lh">
       <p>Tôi là: ${val((hs.ho_ten || "").toUpperCase())} &nbsp;&nbsp;&nbsp; Ngày, tháng, năm sinh: ${val(d(hs.ngay_sinh))}</p>
       <p>Số Căn cước công dân hoặc Căn cước: ${val(hs.cccd)}</p>
       <p>Ngày cấp: ${val(d(hs.ngay_cap_cccd))} &nbsp;&nbsp;&nbsp; nơi cấp: ${val(hs.noi_cap || "Cục Cảnh sát QLHC về TTXH")}</p>
       <p>Đã có giấy phép lái xe số: ${val(hs.gplx_so, "......................................................")} &nbsp;hạng: ${val(hs.gplx_hang, "..........................")}</p>
       <p>do:................................................................................ cấp ngày: ${val(d(hs.gplx_ngay_cap), "..... /..... / ...........")}</p>
-      <p>Đề nghị cho tôi được học lái xe hạng: ${val(hs.hang, ".......")}</p>
+      <p>Đề nghị cho tôi được học lái xe hạng: ${val(oto ? hangOto(hs) : hs.hang, ".......")}</p>
       <p class="justify">Vi phạm hành chính trong lĩnh vực giao thông đường bộ với hình thức tước quyền sử dụng giấy phép lái xe: &nbsp;<span class="box"></span> có &nbsp;&nbsp;<span class="box"></span> không</p>
       <p class="justify">Tôi xin cam đoan những điều ghi trên là đúng sự thật, nếu sai tôi xin hoàn toàn chịu trách nhiệm.</p>
     </div>
-    <div class="sign"><i class="nowrap" style="white-space:nowrap">Hải Phòng, ngày ${nl.format("DD")} tháng ${nl.format("MM")} năm ${nl.format("YYYY")}</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
+    <div class="sign"><i class="nowrap" style="white-space:nowrap">${dongNgay}</i><br/><b>NGƯỜI LÀM ĐƠN</b><br/><i>(Ký và ghi rõ họ, tên)</i><div class="space"></div><b>${esc(hs.ho_ten)}</b></div>
   </section>`;
 }
 
@@ -166,7 +178,10 @@ export async function renderForms(container, hs, keys, { isCancelled } = {}) {
   const { renderAsync } = await import("docx-preview");
   const list = sapXep(keys);
   const daSua = list.includes("don_de_nghi") ? await layMauDaSua() : {};
-  const dungHtml = (k) => !!MAU_HTML[k] && !daSua[k];
+  // Ô tô: Đơn đề nghị trong thư mục biểu mẫu có khung ảnh là textbox mà trình duyệt vẽ lỗi -> xem / in bằng bản HTML cùng bố cục
+  const deNghiOto = (k) => laHoSoOto(hs) && k.startsWith("f:") && /đề nghị|de nghi/i.test(k.normalize("NFC"));
+  const htmlCua = (k) => (deNghiOto(k) ? "don_de_nghi" : k);
+  const dungHtml = (k) => deNghiOto(k) || (!!MAU_HTML[k] && !daSua[k]);
   const blobs = await Promise.all(list.map((k) => (dungHtml(k) ? null : taiDocx(hs.id, k, ngayLamDon(hs).format("YYYY-MM-DD")).then((r) => r.data))));
   if (isCancelled?.()) return false;
   // QR chứa mã hồ sơ (in lên Đơn đề nghị)
@@ -181,7 +196,7 @@ export async function renderForms(container, hs, keys, { isCancelled } = {}) {
     container.appendChild(box);
     if (dungHtml(list[i])) {
       box.className = "docx-wrapper mau-html";
-      box.innerHTML = MAU_HTML[list[i]](hs, { qr });
+      box.innerHTML = MAU_HTML[htmlCua(list[i])](hs, { qr });
     } else {
       // Mỗi file Word: tiền tố class riêng + CSS đặt ngay trong box (docx-preview xoá sạch styleContainer
       // mỗi lần gọi, và các file trùng tên style -> dùng chung sẽ đè định dạng của nhau)
