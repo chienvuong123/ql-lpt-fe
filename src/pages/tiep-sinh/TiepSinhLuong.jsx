@@ -13,7 +13,7 @@ import {
 import {
   FaUsers, FaRegClock, FaExclamationCircle, FaCheckCircle, FaPrint, FaRegCalendarAlt, FaPhoneAlt, FaTrashAlt,
   FaRegIdCard, FaIdCard, FaUserPlus, FaEnvelope, FaGraduationCap, FaChartBar, FaShieldAlt, FaBolt, FaInfoCircle, FaFolderPlus,
-  FaRegCheckCircle, FaUserTie,
+  FaRegCheckCircle, FaUserTie, FaFileExcel,
 } from "react-icons/fa";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis,
@@ -26,6 +26,7 @@ import {
 import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, HANG_OPTIONS, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
   COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo, LuongTsContext, useLuongOto, loaiLuong,
+  themCotTiepSinh, xuatExcelHoSo,
 } from "./tiepSinhShared";
 import { printForms } from "./mauDon";
 import { chonNgayLamDon } from "./NgayLamDon";
@@ -527,7 +528,7 @@ function TiepSinhLuongView() {
   // còn phải thu = phải thu − tiền HV khác chuyển sang
   const phaiThu = (r) => tinhPhaiThu(r, cauHinh)?.conLai ?? null;
   const nowrap = (v) => <span className="whitespace-nowrap">{v}</span>;
-  const COT = [
+  const COT = themCotTiepSinh([
     { key: "stt", title: "STT", width: 46, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
     { key: "duyet_at", title: "Thời gian duyệt", width: 128, render: (v) => nowrap(fmtDateTime(v)), xuat: (r) => fmtDateTime(r.duyet_at) },
     { key: "ma_ho_so", title: "Mã hồ sơ", width: 150 },
@@ -555,7 +556,31 @@ function TiepSinhLuongView() {
     { key: "kt_xong", title: "KT", width: 52, align: "center", render: (v) => <DauVX ok={v} title={v ? "Kế toán đã thu tiền" : "Chưa hoàn thiện học phí"} />, xuat: (r) => (r.kt_xong ? "V" : "X") },
     { key: "vao_khoa", title: "Khoá", width: 58, align: "center", render: (v) => <DauVX ok={v} title={v ? "Đã vào khoá" : "Chưa vào khoá"} />, xuat: (r) => (r.vao_khoa ? "V" : "X") },
     { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
-  ];
+  ]);
+  const COT_HIEN = COT.filter((c) => c.always || !cotAn.includes(c.key));
+  const TEN_FILE = `tiep-nhan-${oto ? "o-to" : "mo-to"}`;
+  // Xuất Excel: dòng đã tick, không tick thì toàn bộ danh sách theo bộ lọc hiện tại (đúng các cột đang hiện)
+  const [dangXuat, setDangXuat] = useState(false);
+  const xuatExcel = async () => {
+    setDangXuat(true);
+    try {
+      let list;
+      if (checked.length) list = rows.filter((r) => checked.includes(r.id));
+      else {
+        list = [];
+        for (let p = 1; ; p++) {
+          const res = await getDanhSachHoSo({ ...listParams, page: p, limit: 500 });
+          list.push(...(res?.data || []));
+          if (p >= (res?.pagination?.totalPages || 1)) break;
+        }
+      }
+      await xuatExcelHoSo(COT_HIEN, list, { ten: TEN_FILE, storageKey: "tiep-sinh-ds" });
+    } catch (e) {
+      message.error(errMsg(e, "Xuất Excel thất bại"));
+    } finally {
+      setDangXuat(false);
+    }
+  };
 
   const the = tk?.the || {};
   const chart = (tk?.bieu_do || []).map((d) => ({
@@ -575,7 +600,7 @@ function TiepSinhLuongView() {
     { key: "khac", name: "Khác (bỏ học)", value: tyLe.khac || 0, color: "#d5dbe4" },
   ];
 
-  const columns = COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => {
+  const columns = COT_HIEN.map((c) => {
     const col = { ...c, dataIndex: c.key === "stt" || c.key === "phai_thu" ? undefined : c.key };
     delete col.xuat;
     delete col.always;
@@ -834,6 +859,11 @@ function TiepSinhLuongView() {
               >
                 <Button icon={<SettingOutlined />}>Cột{cotAn.length ? ` (ẩn ${cotAn.length})` : ""}</Button>
               </Popover>
+              <Tooltip title={checked.length ? `Xuất ${checked.length} hồ sơ đã tích chọn` : "Xuất toàn bộ danh sách theo bộ lọc hiện tại"}>
+                <Button icon={<FaFileExcel className="text-green-600" />} loading={dangXuat} onClick={xuatExcel}>
+                  Xuất Excel{checked.length ? ` (${checked.length})` : ""}
+                </Button>
+              </Tooltip>
               <Tooltip title={checked.length ? `Gửi ${checked.length} hồ sơ đã tích chọn lên kế toán` : "Gửi dữ liệu học viên đã thu tiền lên kế toán (theo thời gian)"}>
                 <Button icon={<SendOutlined />} onClick={() => setNopKtOpen(true)} className="!border-green-600 !font-semibold !text-green-700">
                   Nộp KT{checked.length ? ` (${checked.length})` : ""}

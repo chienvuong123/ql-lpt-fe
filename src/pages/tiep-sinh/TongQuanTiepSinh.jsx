@@ -10,7 +10,7 @@ import {
 import {
   FaUsers, FaRegClock, FaExclamationCircle, FaExclamationTriangle, FaPrint, FaRegCalendarAlt, FaTrashAlt,
   FaIdCard, FaChartBar, FaChartPie, FaBell, FaShieldAlt, FaBolt, FaFolderPlus,
-  FaMotorcycle, FaCar, FaFileUpload, FaCalendarAlt,
+  FaMotorcycle, FaCar, FaFileUpload, FaCalendarAlt, FaFileExcel,
 } from "react-icons/fa";
 import {
   Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip as RTooltip, XAxis, YAxis,
@@ -25,7 +25,7 @@ import {
 } from "../../apis/apiTiepSinh";
 import {
   NGUON_META, TrungCccdIcon, StatusTag, TRANG_THAI_HIEN_THI, LOC_TRANG_THAI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, HoSoDetailModal, TraBoSungModal,
-  COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo,
+  COT_GPLX_KSK, fmtDate, fmtDateTime, fmtWait, useNow, tinhPhaiThu, fmtTien, taiAnhHoSo, themCotTiepSinh, xuatExcelHoSo,
 } from "./tiepSinhShared";
 import { printForms } from "./mauDon";
 import { chonNgayLamDon } from "./NgayLamDon";
@@ -471,7 +471,7 @@ export default function TongQuanTiepSinh() {
   // còn phải thu = phải thu − tiền HV khác chuyển sang
   const phaiThu = (r) => tinhPhaiThu(r, cauHinh)?.conLai ?? null;
   const nowrap = (v) => <span className="whitespace-nowrap">{v}</span>;
-  const COT = [
+  const COT = themCotTiepSinh([
     { key: "stt", title: "STT", width: 42, align: "center", always: true, render: (_, __, i) => (page.page - 1) * page.limit + i + 1 },
     { key: "duyet_at", title: "Thời gian duyệt", width: 128, render: (v) => nowrap(fmtDateTime(v)), xuat: (r) => fmtDateTime(r.duyet_at) },
     { key: "ma_ho_so", title: "Mã hồ sơ", width: 126, render: (v) => <span className="font-semibold text-[#0F2557]">{v}</span> },
@@ -534,7 +534,31 @@ export default function TongQuanTiepSinh() {
       },
     },
     { key: "nguoi_duyet", title: "Người duyệt", width: 170, ellipsis: { showTitle: true } },
-  ];
+  ]);
+  const COT_HIEN = COT.filter((c) => c.always || !cotAn.includes(c.key));
+  const TEN_FILE = "tiep-sinh";
+  // Xuất Excel: dòng đã tick, không tick thì toàn bộ danh sách theo bộ lọc hiện tại (đúng các cột đang hiện)
+  const [dangXuat, setDangXuat] = useState(false);
+  const xuatExcel = async () => {
+    setDangXuat(true);
+    try {
+      let list;
+      if (checked.length) list = rows.filter((r) => checked.includes(r.id));
+      else {
+        list = [];
+        for (let p = 1; ; p++) {
+          const res = await getDanhSachHoSo({ ...listParams, page: p, limit: 500 });
+          list.push(...(res?.data || []));
+          if (p >= (res?.pagination?.totalPages || 1)) break;
+        }
+      }
+      await xuatExcelHoSo(COT_HIEN, list, { ten: TEN_FILE, storageKey: "tiep-sinh-ds" });
+    } catch (e) {
+      message.error(errMsg(e, "Xuất Excel thất bại"));
+    } finally {
+      setDangXuat(false);
+    }
+  };
 
   const the = tk?.the || {};
   const chart = (tk?.bieu_do || []).map((d) => ({
@@ -543,7 +567,7 @@ export default function TongQuanTiepSinh() {
   }));
   const chartMax = Math.max(4, ...chart.map((d) => Math.max(d.tong || 0, d.oto || 0, d.moto || 0)));
   const badgeOffsets = computeLastBadgeOffsets(chart[chart.length - 1], chartMax, 138);
-  const columns = COT.filter((c) => c.always || !cotAn.includes(c.key)).map((c) => {
+  const columns = COT_HIEN.map((c) => {
     const col = { ...c, dataIndex: c.key === "stt" || c.key === "phai_thu" ? undefined : c.key };
     delete col.xuat;
     delete col.always;
@@ -1015,6 +1039,11 @@ export default function TongQuanTiepSinh() {
                     <Button size="small" icon={<SettingOutlined />} />
                   </Tooltip>
                 </Popover>
+                <Tooltip title={checked.length ? `Xuất ${checked.length} hồ sơ đã tích chọn` : "Xuất toàn bộ danh sách theo bộ lọc hiện tại"}>
+                  <Button size="small" icon={<FaFileExcel className="text-green-600" />} loading={dangXuat} onClick={xuatExcel}>
+                    Excel{checked.length ? ` (${checked.length})` : ""}
+                  </Button>
+                </Tooltip>
               </div>
             }
           >

@@ -423,12 +423,19 @@ function StudentCard({ hs, children }) {
 }
 
 // Khám sức khoẻ: chọn "Tự khám - tự nộp" thì nhập thêm ngày khám
-/** Khám theo lịch trung tâm: tích "Đã nhận phiếu" -> lưu ngay thời điểm nhận */
-function NhanPhieuKham({ hs, onHs }) {
+/**
+ * Khám theo lịch trung tâm: tích "Đã nhận phiếu" -> hồ sơ đã lưu thì lưu ngay thời điểm nhận;
+ * hồ sơ mới (chưa lưu) thì ghi vào form, lưu cùng hồ sơ.
+ */
+function NhanPhieuKham({ hs, onHs, form }) {
   const [luu, setLuu] = useState(false);
-  const da = !!hs?.kham_nhan_phieu_at;
+  const nhapMoi = Form.useWatch("da_nhan_phieu_kham", form);
+  const da = hs?.id ? !!hs.kham_nhan_phieu_at : !!nhapMoi;
   const doi = async (v) => {
-    if (!hs?.id) return message.info("Lưu hồ sơ trước rồi tích đã nhận phiếu");
+    if (!hs?.id) {
+      form.setFieldValue("da_nhan_phieu_kham", v);
+      return;
+    }
     setLuu(true);
     try {
       const row = await capNhatHoSo(hs.id, { da_nhan_phieu_kham: v });
@@ -442,14 +449,15 @@ function NhanPhieuKham({ hs, onHs }) {
   };
   return (
     <div className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-3 py-1 ${da ? "border-green-200 bg-green-50" : "border-slate-200 bg-slate-50"}`}>
-      <Checkbox checked={da} disabled={luu || !hs?.id} onChange={(e) => doi(e.target.checked)}>
+      <Checkbox checked={da} disabled={luu} onChange={(e) => doi(e.target.checked)}>
         <span className={`font-bold ${da ? "text-green-700" : "text-slate-700"}`}>Đã nhận phiếu</span>
       </Checkbox>
       {da ? (
         <span className="flex items-center gap-1 whitespace-nowrap text-[12.5px] text-slate-500">
           <FaRegClock /> Nhận lúc: <b className="text-slate-800">{dayjs(hs.kham_nhan_phieu_at).format("HH:mm - DD/MM/YYYY")}</b>
         </span>
-      ) : !hs?.id && <span className="text-[12px] text-slate-400">Lưu hồ sơ trước</span>}
+      ) : null}
+      {da && !hs?.id && <span className="text-[12px] text-slate-500">Ghi nhận khi lưu hồ sơ</span>}
     </div>
   );
 }
@@ -460,12 +468,13 @@ function KhamSucKhoeFields({ form, khoa, gon = false, className = "", hs, onHs }
   const trungTam = kham === KHAM_SK_TRUNG_TAM;
   return (
     <div className={`${tuKham && !gon ? "grid grid-cols-2 gap-x-3" : ""} ${trungTam ? "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3" : ""} ${className}`}>
+      <Form.Item name="da_nhan_phieu_kham" valuePropName="checked" hidden noStyle><Checkbox /></Form.Item>
       <Form.Item name="kham_suc_khoe" label="Khám sức khoẻ">
         <Select options={KHAM_SK_OPTIONS} placeholder="Chọn hình thức khám" allowClear disabled={khoa} />
       </Form.Item>
       {trungTam && (
         <Form.Item label=" " colon={false}>
-          <NhanPhieuKham hs={hs} onHs={onHs} />
+          <NhanPhieuKham hs={hs} onHs={onHs} form={form} />
         </Form.Item>
       )}
       {tuKham && (
@@ -517,6 +526,8 @@ function fromFormValues(v) {
     gplx_ngay_cap: v.gplx_ngay_cap ? v.gplx_ngay_cap.format("YYYY-MM-DD") : null,
     // ngày khám chỉ dùng khi tự khám
     ngay_kham: v.kham_suc_khoe === KHAM_SK_TU_KHAM && v.ngay_kham ? v.ngay_kham.format("YYYY-MM-DD") : null,
+    // tích "Đã nhận phiếu" trước khi lưu hồ sơ mới (hồ sơ đã lưu thì tích là lưu ngay)
+    da_nhan_phieu_kham: v.kham_suc_khoe === KHAM_SK_TRUNG_TAM && v.da_nhan_phieu_kham ? true : undefined,
   };
 }
 
@@ -1134,7 +1145,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
         setStep(row.co_anh ? 2 : 1);
       }
     } else {
-      const row = await run(() => capNhatHoSo(hs.id, { ...body, ...(fromScan ? { da_doi_chieu_cccd: true } : {}) }), "Đã lưu thông tin");
+      const row = await run(() => capNhatHoSo(hs.id, { ...body, da_nhan_phieu_kham: undefined, ...(fromScan ? { da_doi_chieu_cccd: true } : {}) }), "Đã lưu thông tin");
       if (row) {
         chuaLuu.current = false;
         setStep(row.co_anh ? 2 : 1);

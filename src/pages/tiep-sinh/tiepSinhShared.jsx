@@ -17,6 +17,8 @@ import jsQR from "jsqr";
 import { useQuery } from "@tanstack/react-query";
 import { getChiTietHoSo } from "../../apis/apiTiepSinh";
 import { inHtml } from "../../util/inAn";
+import * as XLSX from "xlsx";
+import { chonCotExcel } from "../../components/chonCotExcel";
 
 export const BLUE = "#1d5fd6";
 export const BLUE_DARK = "#0f3f9e";
@@ -280,6 +282,43 @@ export const COT_GPLX_KSK = [
   { key: "gplx_ngay_cap", title: "Ngày cấp GPLX", width: 110, render: (v) => <span className="whitespace-nowrap">{fmtDate(v)}</span>, xuat: (r) => fmtDate(r.gplx_ngay_cap) },
   { key: "kham_suc_khoe", title: "Khám SK", width: 190, ellipsis: { showTitle: true }, render: (_, r) => khamSkText(r), xuat: khamSkText },
 ];
+// Cột riêng của bảng Tiếp sinh: CTV (cạnh "Đầu mối") và Phiếu SK (cạnh "Khám SK")
+export const COT_CTV = { key: "ctv", title: "CTV", width: 140, ellipsis: { showTitle: true }, xuat: (r) => r.ctv || "" };
+/** Phiếu khám SK: chỉ áp dụng khi khám theo lịch trung tâm */
+export const phieuSkText = (r) => (r.kham_nhan_phieu_at
+  ? `Đã nhận ${dayjs(r.kham_nhan_phieu_at).format("HH:mm DD/MM/YYYY")}`
+  : r.kham_suc_khoe === KHAM_SK_TRUNG_TAM ? "Chưa nhận" : "");
+export const COT_PHIEU_SK = {
+  key: "kham_nhan_phieu_at", title: "Phiếu SK", width: 112, align: "center",
+  render: (_, r) => (r.kham_nhan_phieu_at ? (
+    <Tooltip title={phieuSkText(r)}><span className="whitespace-nowrap font-semibold text-green-700">Đã nhận</span></Tooltip>
+  ) : r.kham_suc_khoe === KHAM_SK_TRUNG_TAM ? <span className="whitespace-nowrap text-orange-600">Chưa nhận</span> : ""),
+  xuat: phieuSkText,
+};
+/** Chèn CTV sau "Đầu mối" và Phiếu SK sau "Khám SK" vào danh sách cột */
+export const themCotTiepSinh = (cot) => cot.flatMap((c) => (c.key === "dau_moi" ? [c, COT_CTV] : c.key === "kham_suc_khoe" ? [c, COT_PHIEU_SK] : [c]));
+
+/**
+ * Xuất Excel danh sách hồ sơ Tiếp sinh theo đúng các cột của bảng (cột có xuat() dùng giá trị đó, không thì lấy r[key]).
+ * rows: các hồ sơ cần xuất. Admin được chọn cột (lưu cho lần sau theo storageKey).
+ */
+export async function xuatExcelHoSo(cot, rows, { ten = "tiep-sinh", storageKey = "tiep-sinh" } = {}) {
+  if (!rows?.length) return message.info("Không có dữ liệu để xuất");
+  const ds = cot.filter((c) => c.key !== "thao_tac");
+  const tatCa = rows.map((r, i) => Object.fromEntries(ds.map((c) => {
+    if (c.key === "stt") return ["STT", i + 1];
+    const v = c.xuat ? c.xuat(r) : r[c.key];
+    return [c.title, v ?? ""];
+  })));
+  const data = await chonCotExcel(tatCa, storageKey);
+  if (!data?.length) return;
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws["!cols"] = Object.keys(data[0]).map((k) => ({ wch: Math.min(40, Math.max(k.length + 2, ...data.map((d) => String(d[k] ?? "").length + 1))) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Ho so");
+  XLSX.writeFile(wb, `${ten}-${dayjs().format("YYYYMMDD-HHmm")}.xlsx`);
+}
+
 /** Giá trị Excel của 4 cột trên (bảng tự dựng dữ liệu xuất) */
 export const excelGplxKsk = (r) => Object.fromEntries(COT_GPLX_KSK.map((c) => [c.title, c.xuat(r)]));
 export const fmtWait = (sec) => {

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Form, Input, Select } from "antd";
+import { Form, Select } from "antd";
 import { FaCheckCircle, FaPlusCircle, FaSearch, FaUser } from "react-icons/fa";
 import { getDauMoiTiepSinh, anhGiaoVienUrl } from "../../apis/apiTiepSinh";
 import { useDsGiaoVien } from "./useDsGiaoVien";
@@ -56,25 +56,39 @@ export function DauMoiGiaoVienInput({ value, onChange, disabled, form }) {
 
   // giá trị hiển thị trên ô
   const giaTri = gvChon ? `gv:${gvChon.id}` : value && value !== DAU_MOI_MAC_DINH ? `ten:${value}` : undefined;
+  // Dùng ô tìm sẵn của Select (showSearch) -> gõ được ký tự / tiếng Việt bình thường
   const options = [
-    ...(gvChon ? [{ value: `gv:${gvChon.id}`, gv: gvChon }] : []),
-    ...(!gvChon && giaTri ? [{ value: giaTri, ten: value }] : []),
+    ...dsLoc.map((g) => ({ value: `gv:${g.id}`, label: g.ho_ten, gv: g })),
+    ...(gvChon && !dsLoc.some((g) => g.id === gvChon.id) ? [{ value: `gv:${gvChon.id}`, label: gvChon.ho_ten, gv: gvChon, an: true }] : []),
+    ...(tenCuLoc.length ? [{
+      label: "Đầu mối đã lưu (không có trong DS giáo viên)",
+      options: tenCuLoc.map((t) => ({ value: `ten:${t}`, label: t, ten: t })),
+    }] : []),
+    ...(!gvChon && giaTri && !tenCuLoc.includes(value) ? [{ value: giaTri, label: value, ten: value, an: true }] : []),
   ];
+  const doiChon = (v) => {
+    if (!v) return chon(null, "");
+    if (v.startsWith("gv:")) return chon(ds.find((g) => `gv:${g.id}` === v) || null);
+    return chon(null, v.slice(4));
+  };
 
-  const dong = "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition hover:bg-blue-50";
   return (
     <>
       <Select
         value={giaTri}
         open={mo}
         onOpenChange={(o) => { setMo(o); if (!o) setTim(""); }}
+        showSearch
+        searchValue={tim}
+        onSearch={setTim}
+        filterOption={false}
+        onChange={doiChon}
         disabled={disabled}
         allowClear={!disabled}
-        onClear={() => chon(null, "")}
-        placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`}
+        placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm) — gõ để tìm`}
         className="w-full"
         loading={isFetching}
-        options={options}
+        options={options.filter((o) => !o.an || o.value === giaTri)}
         labelRender={() => (gvChon ? (
           <span className="flex items-center gap-2">
             <AnhGv gv={gvChon} size={22} />
@@ -82,39 +96,27 @@ export function DauMoiGiaoVienInput({ value, onChange, disabled, form }) {
             {gvChon.ngay_sinh && <span className="text-slate-500">({fmtDate(gvChon.ngay_sinh)})</span>}
           </span>
         ) : <span>{value}</span>)}
+        optionRender={(o) => (o.data.gv ? (
+          <span className="flex items-center gap-2.5">
+            <AnhGv gv={o.data.gv} />
+            <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{o.data.gv.ho_ten}</span>
+            <span className="shrink-0 text-[13px] text-slate-500">{fmtDate(o.data.gv.ngay_sinh)}</span>
+          </span>
+        ) : (
+          <span className="flex items-center gap-2.5">
+            <AnhGv gv={null} />
+            <span className="min-w-0 flex-1 truncate text-slate-700">{o.data.ten}</span>
+          </span>
+        ))}
+        menuItemSelectedIcon={<FaCheckCircle style={{ color: BLUE }} />}
+        notFoundContent={<div className="py-2 text-center text-slate-400">{isFetching ? "Đang tải DS giáo viên..." : "Không tìm thấy giáo viên"}</div>}
         popupMatchSelectWidth={360}
-        popupRender={() => (
-          <div className="p-1" onMouseDown={(e) => e.target.tagName !== "INPUT" && e.preventDefault()}>
-            <Input autoFocus allowClear value={tim} onChange={(e) => setTim(e.target.value)} prefix={<FaSearch className="text-slate-400" />}
-              placeholder="Tìm giáo viên theo tên hoặc ngày sinh..." className="!mb-1" onKeyDown={(e) => e.stopPropagation()} />
-            <div className="max-h-[300px] overflow-y-auto">
-              {dsLoc.map((g) => {
-                const on = g.id === gvChon?.id;
-                return (
-                  <button key={g.id} type="button" onClick={() => chon(g)} className={`${dong} ${on ? "bg-blue-50" : ""}`}>
-                    <AnhGv gv={g} />
-                    <span className="min-w-0 flex-1 truncate font-semibold text-slate-800">{g.ho_ten}</span>
-                    <span className="shrink-0 text-[13px] text-slate-500">{fmtDate(g.ngay_sinh)}</span>
-                    <span className="w-4 shrink-0">{on && <FaCheckCircle style={{ color: BLUE }} />}</span>
-                  </button>
-                );
-              })}
-              {tenCuLoc.length > 0 && (
-                <>
-                  <div className="px-2 pb-0.5 pt-2 text-[12px] font-semibold uppercase text-slate-400">Đầu mối đã lưu (không có trong DS giáo viên)</div>
-                  {tenCuLoc.map((t) => (
-                    <button key={t} type="button" onClick={() => chon(null, t)} className={dong}>
-                      <AnhGv gv={null} />
-                      <span className="min-w-0 flex-1 truncate text-slate-700">{t}</span>
-                    </button>
-                  ))}
-                </>
-              )}
-              {!dsLoc.length && !tenCuLoc.length && (
-                <div className="px-2 py-3 text-center text-slate-400">{isFetching ? "Đang tải DS giáo viên..." : "Không tìm thấy giáo viên"}</div>
-              )}
-            </div>
-            <button type="button" onClick={() => { setMo(false); setMoThem(true); }}
+        listHeight={300}
+        popupRender={(menu) => (
+          <div>
+            <div className="px-2 pb-1 pt-0.5 text-[12px] text-slate-500"><FaSearch className="mr-1 inline" />Gõ tên hoặc ngày sinh giáo viên để tìm</div>
+            {menu}
+            <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { setMo(false); setMoThem(true); }}
               className="mt-1 flex w-full items-center gap-2 rounded-lg bg-blue-50 px-3 py-2 font-semibold transition hover:bg-blue-100" style={{ color: BLUE }}>
               <FaPlusCircle className="text-[16px]" /> Thêm giáo viên mới
             </button>
