@@ -219,3 +219,18 @@ export function phieuThuHtml(hs, p) {
 
 /** In bằng iframe ẩn (không bị chặn popup), không in tiêu đề / chân trang của trình duyệt */
 export { inHtml } from "../../util/inAn";
+
+/**
+ * Mã kế toán theo hạng + số CCCD:
+ * B (B2 - số sàn) = "B" + CCCD · B01 (B1 - số tự động) = CCCD + "0" · C1 = "C" + CCCD · A, A1 = "A" + CCCD
+ */
+export function maKeToan(r) {
+  const cccd = String(r?.cccd || "").trim();
+  if (!cccd) return "";
+  const h = String(r?.hang || "").trim().toUpperCase();
+  if (h === "B1" || h === "B01") return `${cccd}0`;
+  if (h === "B" || h === "B2") return `B${cccd}`;
+  if (h === "C1" || h === "C") return `C${cccd}`;
+  if (h === "A" || h === "A1") return `A${cccd}`;
+  return cccd;
+}

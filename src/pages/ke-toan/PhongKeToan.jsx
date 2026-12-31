@@ -21,7 +21,7 @@ import GopPhieuThuModal from "./GopPhieuThuModal";
 import XacNhanThuPhiModal from "./XacNhanThuPhiModal";
 import HoanTacThuModal from "./HoanTacThuModal";
 import { WEEKDAYS, KHAM_SK_TU_KHAM, TrungCccdIcon, COT_GPLX_KSK, excelGplxKsk, fmtDate, fmtDateTime, fmtTien, useNow } from "../tiep-sinh/tiepSinhShared";
-import { tenKhoa, phieuThuHtml, inHtml } from "./phieuThu";
+import { tenKhoa, phieuThuHtml, inHtml, maKeToan } from "./phieuThu";
 import { chonCotExcel } from "../../components/chonCotExcel";
 import banner from "../../assets/ke-toan-banner.webp";
 
@@ -780,6 +780,7 @@ export default function PhongKeToan({ oto = false }) {
         "Mã hồ sơ": r.ma_ho_so,
         "Họ và tên": r.ho_ten,
         CCCD: r.cccd || "",
+        "Mã kế toán": maKeToan(r),
         "Điện thoại": r.dien_thoai || "",
         Hạng: r.hang || "",
         ...excelGplxKsk(r),
@@ -845,6 +846,7 @@ export default function PhongKeToan({ oto = false }) {
     },
     { key: "ngay_sinh", title: "Năm sinh", width: 100, render: (v) => nowrap(fmtDate(v)) },
     { key: "cccd", title: "CCCD", width: 140, render: (v, r) => <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{v}<TrungCccdIcon hs={r} /></span> },
+    { key: "ma_ke_toan", title: "Mã kế toán", width: 150, render: (_, r) => <span className="whitespace-nowrap font-semibold">{maKeToan(r) || "—"}</span> },
     { key: "dien_thoai", title: "Điện thoại", width: 112, render: nowrap },
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
