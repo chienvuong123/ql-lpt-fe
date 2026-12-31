@@ -104,8 +104,8 @@ function phieuHtml(d) {
   <div class="ky">
     <div><div class="t">Giám đốc</div><div class="g">(Ký, họ tên, đóng dấu)</div><div class="ten"></div></div>
     <div><div class="t">Kế toán trưởng</div><div class="g">(Ký, họ tên)</div><div class="ten"></div></div>
-    <div><div class="t">Người nộp tiền</div><div class="g">(Ký, họ tên)</div><div class="ten">${esc(d.ten_nguoi_nop || "")}</div></div>
-    <div><div class="t">Người lập phiếu</div><div class="g">(Ký, họ tên)</div><div class="ten">${esc(d.nguoi_lap || "")}</div></div>
+    <div><div class="t">Người nộp tiền</div><div class="g">(Ký, họ tên)</div><div class="ten"></div></div>
+    <div><div class="t">Người lập phiếu</div><div class="g">(Ký, họ tên)</div><div class="ten"></div></div>
     <div><div class="t">Thủ quỹ</div><div class="g">(Ký, họ tên)</div><div class="ten"></div></div>
   </div>
   <div class="nhan">Đã nhận đủ số tiền (Viết bằng chữ): ......................................................................................</div>
@@ -175,7 +175,7 @@ export function phieuThuGopHtml(kq, hv, info = {}) {
   const ma = ds.map((r) => r.ma_ho_so);
   const itMa = ma.length <= TOI_DA_MA_TRONG_LY_DO;
   const p0 = kq.phieu?.[0] || {};
-  const nguoiNop = info.nguoi_nop || (ds.length === 1 ? ds[0].ho_ten : "");
+  const nguoiNop = ds.length === 1 ? ds[0].ho_ten : info.nguoi_nop || "";
   const sections = [
     phieuHtml({
       so_phieu: kq.so_phieu,
@@ -194,17 +194,23 @@ export function phieuThuGopHtml(kq, hv, info = {}) {
   return trang(sections);
 }
 
+/** "Hạng B1 - Ô tô số tự động" (ô tô: tên khoá trùng loại hình -> không ghi lặp); mô tô: "Hạng A1 ... (Mô tô A1)" */
+const lyDoKhoa = (hs) => {
+  const lh = hs.loai_hinh || `hạng ${hs.hang || ""}`;
+  const kh = tenKhoa(hs);
+  return kh && kh !== lh ? `${lh} (${kh})` : lh;
+};
+
 /** Phiếu thu lẻ cho 1 học viên (thu phí ở màn kế toán) */
 export function phieuThuHtml(hs, p) {
   return trang([
     phieuHtml({
       so_phieu: p.so_phieu,
       created_at: p.created_at,
-      // người nộp: giáo viên đầu mối / GV nộp hộ đã chọn khi thu (phiếu cũ: học viên)
-      nguoi_nop: p.nguoi_nop || hs.ho_ten,
-      ten_nguoi_nop: p.nguoi_nop || hs.ho_ten,
+      // "Họ tên người nộp tiền" luôn là tên học viên (GV / người nộp hộ chỉ lưu ở lịch sử thu)
+      nguoi_nop: hs.ho_ten,
       dia_chi: hs.dia_chi,
-      ly_do: `Nộp học phí ${hs.loai_hinh || `hạng ${hs.hang || ""}`} (${tenKhoa(hs)}) cho học viên ${hs.ho_ten} theo mã hồ sơ ${hs.ma_ho_so}${p.ghi_chu ? ` — ${p.ghi_chu}` : ""}`,
+      ly_do: `Nộp học phí ${lyDoKhoa(hs)} cho học viên ${hs.ho_ten} theo mã hồ sơ ${hs.ma_ho_so}${p.ghi_chu ? ` — ${p.ghi_chu}` : ""}`,
       so_tien: p.so_tien,
       nguoi_lap: p.nguoi_thu,
     }),
