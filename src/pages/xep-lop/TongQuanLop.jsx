@@ -40,10 +40,12 @@ function Tile({ icon, value, label, color, bg }) {
 const Dau = ({ ok }) => (ok ? <FaCircleCheck style={{ color: C.success }} /> : <FaTriangleExclamation style={{ color: "#E8A10C" }} />);
 
 /** Bước 3–4: tổng quan khoá học, danh sách báo cáo, xác thực & in */
-export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacThuc, onQuayLai, busy }) {
+export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacThuc, onQuayLai, onTiep, busy }) {
   const [xem, setXem] = useState(null); // { title, keys }
   const [inSo, setInSo] = useState(false); // báo cáo gửi Sở (theo mẫu)
   const { lop, nhom, tong_quan: tq } = ct;
+  const nl = ct.nguon_luc;
+  const soLt = ct.ly_thuyet?.so_lop;
   const daXacThuc = !!lop.xac_thuc_at;
   const baoCao = dsBaoCao(ct);
   const conLai = tq.tong_hv - tq.da_ghep;
@@ -146,10 +148,12 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
       <div className="flex min-w-0 flex-col gap-4">
         <div className={CARD} style={cardStyle}>
           <Head icon={<FaChartColumn />}>Tổng quan khóa học</Head>
-          <div className="grid grid-cols-2 gap-2.5 p-3 sm:grid-cols-5">
+          <div className={`grid grid-cols-2 gap-2.5 p-3 ${soLt ? "sm:grid-cols-4 2xl:grid-cols-7" : "sm:grid-cols-5"}`}>
             <Tile icon={<FaUsers />} value={tq.tong_hv} label="Tổng học viên" color={C.primary} bg={C.bg2} />
-            <Tile icon={<FaListOl />} value={nhom.length} label="Nhóm học" color={C.success} bg="#E6F7EC" />
-            <Tile icon={<FaChalkboardUser />} value={tq.giao_vien} label="Giáo viên" color={C.sidebar} bg={C.bg2} />
+            {soLt ? <Tile icon={<FaListOl />} value={soLt} label="Lớp LT" color={C.purple} bg="#F1EAFF" /> : null}
+            <Tile icon={<FaListOl />} value={nhom.length} label={soLt ? "Nhóm TH" : "Nhóm học"} color={C.success} bg="#E6F7EC" />
+            <Tile icon={<FaChalkboardUser />} value={tq.giao_vien} label={soLt ? "GV TH" : "Giáo viên"} color={C.sidebar} bg={C.bg2} />
+            {soLt ? <Tile icon={<FaChalkboardUser />} value={lop.gv_ly_thuyet ? 1 : 0} label="GV LT" color={C.purple} bg="#F1EAFF" /> : null}
             <Tile icon={<FaCarSide />} value={tq.xe + (tq.xe_b1 || 0)} label={tq.xe_b1 ? `Xe (${tq.xe} TL + ${tq.xe_b1} B1)` : "Xe tập lái"} color={C.purple} bg="#F1EAFF" />
             <Tile icon={<FaCircleCheck />} value={`${pct}%`} label="Hoàn thành ghép" color={C.success} bg="#E6F7EC" />
           </div>
@@ -226,6 +230,27 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
           </div>
         </div>
 
+        {nl && (
+          <div className={CARD} style={cardStyle}>
+            <Head icon={<FaChalkboardUser />}>III. Số lượng giáo viên, xe tập lái</Head>
+            <div className="grid gap-2.5 p-3 sm:grid-cols-2">
+              {[
+                [<FaChalkboardUser key="i" />, "Giáo viên", nl.gv_khoa, nl.gv_dang_dung, nl.gv_tong],
+                [<FaCarSide key="i" />, "Xe tập lái", nl.xe_khoa, nl.xe_dang_dung, nl.xe_tong],
+              ].map(([ic, t, a, b, c]) => (
+                <Tooltip key={t} title={`${t}: của khoá đào tạo / đang sử dụng (các lớp chưa kết thúc) / tổng số hiện có`}>
+                  <div className="flex items-center gap-3 rounded-xl px-4 py-2.5" style={{ background: C.bg2 }}>
+                    <span className="text-[22px]" style={{ color: C.primary }}>{ic}</span>
+                    <span className="text-[15px] font-semibold" style={{ color: C.title }}>{t}:</span>
+                    <b className="ml-auto text-[22px] tabular-nums" style={{ color: C.sidebar }}>{a}/{b}/{c ?? "—"}</b>
+                  </div>
+                </Tooltip>
+              ))}
+              <div className="text-[12px] sm:col-span-2" style={{ color: C.sub }}>Thứ tự: SL của khoá đào tạo / SL đang sử dụng / Tổng số hiện có</div>
+            </div>
+          </div>
+        )}
+
         <div className={CARD} style={cardStyle}>
           <Head icon={<FaPenToSquare />}>Ghi chú</Head>
           <div className="px-3 pb-7 pt-3">
@@ -290,6 +315,13 @@ export default function TongQuanLop({ ct, ghiChu, setGhiChu, onLuuGhiChu, onXacT
               <FaFileExcel className="text-[22px]" />
               <span className="flex flex-col items-start leading-tight"><span className="text-[15px]">Xuất DS theo mẫu (Excel)</span><span className="text-[12px] font-medium">(để nhập tự động)</span></span>
             </button>
+            {onTiep && (
+              <button type="button" onClick={onTiep}
+                className="flex h-[56px] items-center justify-center gap-2 rounded-2xl text-[16px] font-bold text-white transition hover:brightness-105"
+                style={{ background: "linear-gradient(180deg,#ff8a2a,#ec6a00)", boxShadow: "0 6px 16px #ec6a0055" }}>
+                Sang bước 5: Xuất khoá học →
+              </button>
+            )}
             <button type="button" onClick={onQuayLai}
               className="flex h-[56px] items-center justify-center gap-3 rounded-2xl border-2 bg-white font-bold"
               style={{ borderColor: "#9cc3f5", color: C.sidebar }}>

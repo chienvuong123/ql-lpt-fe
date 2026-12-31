@@ -10,8 +10,10 @@ import {
 } from "react-icons/fa6";
 import dayjs from "dayjs";
 import {
-  getTdLop, getTdGoiY, tdLuuThongTin, tdXoaNhom, tdGanNhom, tdTuDongGhep, tdXacThuc, tdDieuChinhHv, errMsg,
+  getTdLop, getTdGoiY, tdLuuThongTin, tdXoaNhom, tdGanNhom, tdTuDongGhep, tdXacThuc, tdDieuChinhHv, tdDuyetDs, errMsg,
 } from "../../apis/apiTiepSinh";
+import { DsNhomView, CoCauNhom, LopLtView } from "./KhoaOtoViews";
+import XuatKhoaView from "./XuatKhoaView";
 import { WEEKDAYS, fmtDate, useNow } from "../tiep-sinh/tiepSinhShared";
 import banner from "../../assets/ke-toan-banner.webp";
 import NhomModal from "./NhomModal";
@@ -122,7 +124,8 @@ export default function TienDoLop() {
   useEffect(() => { setGhiChu(lop?.ghi_chu_tien_do || ""); }, [lop?.id, lop?.ghi_chu_tien_do]);
   // Mở lớp đã xác thực -> vào thẳng tổng quan
   useEffect(() => {
-    if (lop && view === null) setView(lop.xac_thuc_at ? "tong_quan" : !(ct.nhom || []).length ? "b1" : !lop.gv_ly_thuyet ? "lt" : "b2");
+    // Ô tô: luôn mở ở bước 1 (DS học viên); duyệt danh sách rồi mới sang bước 2
+    if (lop && view === null) setView(lop.xac_thuc_at ? (ct.bat_buoc_xe ? "xuat" : "tong_quan") : ct.bat_buoc_xe ? "b1" : !(ct.nhom || []).length ? "b1" : !lop.gv_ly_thuyet ? "lt" : "b2");
   }, [lop, view, ct]);
 
   const hv = useMemo(() => ct?.hoc_vien || [], [ct]);
@@ -166,7 +169,16 @@ export default function TienDoLop() {
   const pct = tq.tong_hv ? Math.round((tq.da_ghep / tq.tong_hv) * 100) : 0;
   const nhomDu = nhom.length > 0 && conLai === 0 && nhom.every((n) => n.giao_vien && (n.xe || !ct.bat_buoc_xe) && (n.xe_b1 || !canB1));
   const ltDu = !!lop.gv_ly_thuyet; // lý thuyết: 1 giáo viên phụ trách cả lớp
-  const buoc = [
+  const oto = !!ct.bat_buoc_xe;
+  const daDuyet = !!lop.duyet_ds_at;
+  const gvcnDu = (ct.ly_thuyet?.lop || []).every((l) => !l.hv || l.gvcn);
+  const buoc = oto ? [
+    daDuyet ? "xong" : "dang",
+    !daDuyet ? "cho" : ltDu ? "xong" : "dang",
+    !daDuyet ? "cho" : nhomDu && gvcnDu ? "xong" : "dang",
+    daXacThuc ? "xong" : daDuyet && ((nhomDu && ltDu) || view === "tong_quan") ? "dang" : "cho",
+    daXacThuc ? "xong" : view === "xuat" ? "dang" : "cho",
+  ] : [
     hv.length ? "xong" : "dang",
     ltDu ? "xong" : hv.length ? "dang" : "cho",
     nhomDu ? "xong" : hv.length ? "dang" : "cho",
@@ -174,11 +186,15 @@ export default function TienDoLop() {
     daXacThuc ? "xong" : "cho",
   ];
   // Đang ở màn làm việc thì bước 4 chưa "đang"; ở màn tổng quan thì bước 1–3 hiện như đã qua
-  if (view !== "tong_quan" && buoc[3] === "dang") buoc[3] = "cho";
-  const buocXem = view === "tong_quan" ? (daXacThuc ? 4 : 3) : view === "b2" ? 2 : view === "lt" ? 1 : 0;
-  // Mỗi bước là 1 màn riêng: 1 = danh sách học viên, 2 = lý thuyết, 3 = thực hành (ghép GV – xe), 4/5 = tổng quan
+  if (view !== "tong_quan" && view !== "xuat" && buoc[3] === "dang") buoc[3] = "cho";
+  const buocXem = view === "xuat" ? 4 : view === "tong_quan" ? (daXacThuc && !oto ? 4 : 3) : view === "b2" || view === "b2_cu" ? 2 : view === "lt" ? 1 : 0;
+  // Mỗi bước là 1 màn riêng: 1 = danh sách học viên, 2 = lý thuyết, 3 = thực hành (ghép GV – xe), 4 = tổng quan, 5 = xuất khoá học (ô tô)
   const cuon = (k) => {
-    setView(k === "s1" ? "b1" : k === "s2" ? "lt" : k === "s3" ? "b2" : "tong_quan");
+    if (oto && !daDuyet && k !== "s1") {
+      message.warning("Bấm “Bước tiếp theo” ở Bước 1 để duyệt danh sách học viên trước khi sang bước sau");
+      return;
+    }
+    setView(k === "s1" ? "b1" : k === "s2" ? "lt" : k === "s3" ? "b2" : k === "s5" && oto ? "xuat" : "tong_quan");
     refs.s1.current?.closest(".ant-layout-content, main")?.scrollTo?.({ top: 0, behavior: "smooth" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -186,6 +202,14 @@ export default function TienDoLop() {
   const trangKg = ["B", "B1", "B2", "C", "C1"].includes(String(lop.hang || "").toUpperCase()) ? "/khai-giang-o-to" : "/khai-giang";
   const ttLop = daXacThuc ? { label: "Đã xác thực", bg: "#DCF5E5", color: C.success } : lop.khai_giang_at ? { label: "Đang triển khai", bg: "#DCF5E5", color: C.success } : { label: "Chưa khai giảng", bg: "#FFEBD6", color: "#E8730C" };
 
+  const duyetVaTiep = async () => {
+    if (daDuyet) return setView("lt");
+    if (await goi(() => tdDuyetDs(lopId), "Đã duyệt danh sách học viên — sang bước 2: Lý thuyết")) setView("lt");
+  };
+  const boDuyet = () => Modal.confirm({
+    title: "Bỏ duyệt danh sách học viên?", content: "Các bước 2–5 sẽ khoá lại cho tới khi duyệt lại.", okText: "Bỏ duyệt",
+    onOk: () => goi(() => tdDuyetDs(lopId, true), "Đã bỏ duyệt danh sách").then((ok) => ok && setView("b1")),
+  });
   const tuDong = () => goi(() => tdTuDongGhep(lopId), "Đã ghép đề xuất — kiểm tra lại giáo viên / xe từng nhóm");
   const xoaNhom = (n) => Modal.confirm({
     title: `Xoá nhóm ${n.stt}?`, content: `${n.so_hv} học viên trong nhóm sẽ về trạng thái chưa ghép.`, okText: "Xoá", okButtonProps: { danger: true },
@@ -371,7 +395,7 @@ export default function TienDoLop() {
           { k: "s2", title: "Lý thuyết", sub: "(1 GV phụ trách cả lớp)" },
           { k: "s3", title: "Thực hành: ghép GV - Xe", sub: `(${ct.hv_moi_nhom} học viên/1 GV-Xe)` },
           { k: "s4", title: "Tổng quan khóa học", sub: "và biên bản báo cáo" },
-          { k: "s5", title: "Xác thực và gửi Cục", sub: "(in báo cáo)" },
+          oto ? { k: "s5", title: "Xuất khoá học", sub: "(DS + ảnh, báo cáo)" } : { k: "s5", title: "Xác thực và gửi Cục", sub: "(in báo cáo)" },
         ].map((b, i) => (
           <Buoc key={b.k} so={i + 1} title={b.title} sub={b.sub} trangThai={buoc[i]} chon={i === buocXem} onClick={() => cuon(b.k)}
             trai={i > 0 ? noiTrai(buoc[i - 1], buoc[i]) : null} phai={i < 4 ? noiPhai(buoc[i], buoc[i + 1]) : null} />
@@ -413,7 +437,12 @@ export default function TienDoLop() {
                 </button>
               )}
             </div>
-            {tabDs === "hv" ? bangHv : (
+            {tabDs === "hv" ? (oto ? (
+              <DsNhomView ct={ct} busy={busy} isFetching={isFetching} goi={goi} suaHv={suaHv} onLamMoi={lamMoi}
+                onSuaNhom={(n) => setNhomModal({ open: true, nhom: n })} onThemNhom={(n) => setNhomModal({ open: true, nhom: n })}
+                onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onTuDong={tuDong}
+                onThayHv={(h) => setThayModal({ open: true, hvCu: h })} onBoHv={boHv} />
+            ) : bangHv) : (
               <div className="p-3">
                 <Table rowKey={tabDs === "gv" ? "id" : "key"} size="small" pagination={false} scroll={{ x: 900 }}
                   columns={tabDs === "gv" ? cotGv : cotXe} dataSource={tabDs === "gv" ? nhom : dsXe}
@@ -424,7 +453,24 @@ export default function TienDoLop() {
             )}
           </div>
 
-          {/* Sang bước 2 */}
+          {/* Sang bước 2 — ô tô: duyệt danh sách rồi mới sang */}
+          {oto ? (
+            <div className="sticky bottom-0 z-20 flex flex-wrap items-center gap-3 rounded-2xl border bg-white/95 px-4 py-2.5 backdrop-blur" style={cardStyle}>
+              <button type="button" onClick={() => navigate(trangKg)} className="flex h-11 items-center gap-2 rounded-xl border-2 bg-white px-5 font-bold" style={{ borderColor: "#9cc3f5", color: C.sidebar }}>
+                <FaArrowLeft /> Quay lại
+              </button>
+              <span className="text-[14px]" style={{ color: C.text }}>
+                {daDuyet ? <>Đã duyệt danh sách lúc <b>{dayjs(lop.duyet_ds_at).format("HH:mm DD/MM/YYYY")}</b>{lop.duyet_ds_nguoi ? ` — ${lop.duyet_ds_nguoi}` : ""}</> : `Đã ghép ${tq.da_ghep}/${tq.tong_hv} học viên — kiểm tra rồi bấm “Bước tiếp theo” để duyệt`}
+              </span>
+              {daDuyet && !daXacThuc && <button type="button" onClick={boDuyet} className="text-[13px] font-semibold underline" style={{ color: C.danger }}>Bỏ duyệt</button>}
+              <span className="flex-1" />
+              <button type="button" onClick={duyetVaTiep} disabled={busy}
+                className="flex h-12 items-center gap-2 rounded-xl px-7 text-[17px] font-bold text-white transition hover:brightness-105 disabled:opacity-50"
+                style={{ background: "linear-gradient(180deg,#ff8a2a,#ec6a00)", boxShadow: "0 6px 16px #ec6a0055" }}>
+                {daDuyet ? "Bước tiếp theo" : "Duyệt & bước tiếp theo"} <FaChevronRight />
+              </button>
+            </div>
+          ) : (
           <button type="button" onClick={() => cuon("s2")}
             className="flex items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left text-white transition hover:brightness-105"
             style={{ background: `linear-gradient(110deg, ${C.sidebar}, ${C.primary})`, boxShadow: SHADOW }}>
@@ -437,6 +483,7 @@ export default function TienDoLop() {
             </span>
             <FaChevronRight className="text-[20px]" />
           </button>
+          )}
         </div>
 
         {/* Cột phải */}
@@ -467,6 +514,8 @@ export default function TienDoLop() {
             </div>
           </div>
 
+          {oto && <CoCauNhom ct={ct} />}
+
           <div className={CARD} style={cardStyle}>
             <SectionHead icon={<FaBell />}>Cảnh báo &amp; Ghi chú</SectionHead>
             <div className="flex flex-col gap-2 p-4">
@@ -482,14 +531,21 @@ export default function TienDoLop() {
 
         </div>
       </div>
+      ) : view === "lt" && oto ? (
+        <LopLtView ct={ct} goiY={goiY} busy={busy} goi={goi} onLamMoi={lamMoi} onQuayLai={() => cuon("s1")} onTiep={() => cuon("s3")} />
+      ) : view === "b2" && oto ? (
+        <LopLtView thucHanh ct={ct} goiY={goiY} busy={busy} goi={goi} onLamMoi={lamMoi} onQuayLai={() => cuon("s2")} onTiep={() => cuon("s4")}
+          onGhepChiTiet={() => setView("b2_cu")} />
+      ) : view === "xuat" ? (
+        <XuatKhoaView ct={ct} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s4")} buocXong={buoc.map((b) => b === "xong")} />
       ) : view === "lt" ? (
         <LyThuyetView ct={ct} goiY={goiY} onLamMoi={lamMoi} onQuayLai={() => cuon("s1")} onTiep={() => cuon("s3")} onXemChiTiet={() => setChiTietOpen(true)} />
-      ) : view === "b2" ? (
+      ) : view === "b2" || view === "b2_cu" ? (
         <GhepNhomView ct={ct} goiY={goiY} goiYB1={goiYB1} busy={busy} isFetching={isFetching} onTuDong={tuDong} onLamMoi={lamMoi}
           onSuaNhom={(n) => setNhomModal({ open: true, nhom: n })} onThemNhom={(preset) => setNhomModal({ open: true, nhom: preset })}
-          onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onQuayLai={() => cuon("s2")} onTiep={() => cuon("s4")} onXemChiTiet={() => setChiTietOpen(true)} />
+          onXoaNhom={xoaNhom} onXemNhom={setXemNhom} onQuayLai={() => cuon("s2")} onTiep={() => (view === "b2_cu" ? setView("b2") : cuon("s4"))} onXemChiTiet={() => setChiTietOpen(true)} />
       ) : (
-        <TongQuanLop ct={ct} ghiChu={ghiChu} setGhiChu={setGhiChu} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s3")}
+        <TongQuanLop ct={ct} ghiChu={ghiChu} setGhiChu={setGhiChu} busy={busy} onXacThuc={xacThuc} onQuayLai={() => cuon("s3")} onTiep={oto ? () => cuon("s5") : undefined}
           onLuuGhiChu={() => ghiChu !== (lop.ghi_chu_tien_do || "") && luuThongTin({ ghi_chu_tien_do: ghiChu })} />
       )}
 

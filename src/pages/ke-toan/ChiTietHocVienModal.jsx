@@ -38,11 +38,11 @@ const Tag = ({ children, mau = "blue" }) => {
   const m = { blue: ["#dbe9ff", NAVY], green: ["#dcfce7", "#15803d"], red: ["#fee2e2", "#b91c1c"], amber: ["#fef3c7", "#a16207"] }[mau];
   return <span className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[14px] font-bold" style={{ background: m[0], color: m[1] }}>{children}</span>;
 };
-function Dong({ icon, nhan, children }) {
+function Dong({ icon, nhan, children, hep }) {
   return (
-    <div className="flex items-center gap-2.5 border-b border-slate-100 py-1.5 text-[14.5px] last:border-0">
+    <div className="flex items-center gap-2 border-b border-slate-100 py-1.5 text-[14px] last:border-0">
       <span className="w-4 shrink-0 text-center" style={{ color: BLUE }}>{icon}</span>
-      <span className="w-[128px] shrink-0 text-slate-600">{nhan}</span>
+      <span className={`${hep ? "w-[68px]" : "w-[118px]"} shrink-0 text-slate-600`}>{nhan}</span>
       <span className="min-w-0 flex-1 font-semibold text-slate-900">{children || <span className="font-normal text-slate-400">—</span>}</span>
     </div>
   );
@@ -120,7 +120,7 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
 
   return (
     <Modal open={open} onCancel={onClose} footer={null} closable={false} width="min(1280px, 96vw)" style={{ top: 20 }} destroyOnHidden
-      styles={{ container: { padding: 0, overflow: "hidden", borderRadius: 18 }, content: { padding: 0 }, body: { padding: 0 } }}>
+      styles={{ container: { padding: 0, overflow: "hidden", borderRadius: 18 }, content: { padding: 0 }, body: { padding: 0, maxHeight: "calc(100vh - 40px)", display: "flex", flexDirection: "column" } }}>
       <div className="flex items-center gap-3 px-6 py-3 text-white" style={{ background: `linear-gradient(100deg, ${NAVY}, ${BLUE} 60%, #2f86ff)` }}>
         <FaWallet className="text-[24px]" />
         <span className="text-[22px] font-bold">Chi tiết học viên – Thu học phí</span>
@@ -129,7 +129,8 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
         <button type="button" onClick={onClose} aria-label="Đóng" className="text-[22px] text-white"><FaXmark /></button>
       </div>
 
-      <div className="bg-[#F5F9FF] p-4">
+      {/* Thân cuộn bên trong (cao hơn màn hình vẫn xem được hết); thanh nút dính đáy */}
+      <div className="min-h-0 flex-1 overflow-y-auto bg-[#F5F9FF] p-4">
         {isLoading || !hs ? (
           <div className="py-24 text-center"><Spin /></div>
         ) : (
@@ -139,9 +140,9 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
               <Khung icon={<FaUser />} title="Thông tin học viên">
                 <div className="flex gap-3.5">
                   {hs.anh_chan_dung ? (
-                    <img src={hs.anh_chan_dung} alt={hs.ho_ten} className="h-[170px] w-[132px] shrink-0 rounded-xl object-cover object-top shadow" />
+                    <img src={hs.anh_chan_dung} alt={hs.ho_ten} className="h-[150px] w-[112px] shrink-0 rounded-xl object-cover object-top shadow" />
                   ) : (
-                    <span className="flex h-[170px] w-[132px] shrink-0 items-center justify-center rounded-xl bg-blue-50 text-5xl text-blue-200"><FaUser /></span>
+                    <span className="flex h-[150px] w-[112px] shrink-0 items-center justify-center rounded-xl bg-blue-50 text-5xl text-blue-200"><FaUser /></span>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="text-[20px] font-bold leading-tight" style={{ color: NAVY }}>{hs.ho_ten}</div>
@@ -150,10 +151,10 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
                       <Tag mau={tt.mau}><FaCircleCheck /> {tt.label}</Tag>
                     </div>
                     <div className="mt-1.5">
-                      <Dong icon={<FaCalendarDays />} nhan="Ngày sinh:">{fmtDate(hs.ngay_sinh)}{tuoi !== null && <span className="font-normal text-slate-500"> ({tuoi} tuổi)</span>}</Dong>
-                      <Dong icon={<FaIdCard />} nhan="CCCD:">{hs.cccd}</Dong>
-                      <Dong icon={<FaPhone />} nhan="SĐT:">{hs.dien_thoai}</Dong>
-                      <Dong icon={<FaHouse />} nhan="Địa chỉ:">{hs.dia_chi}</Dong>
+                      <Dong hep icon={<FaCalendarDays />} nhan="Ngày sinh:">{fmtDate(hs.ngay_sinh)}{tuoi !== null && <span className="font-normal text-slate-500"> ({tuoi} tuổi)</span>}</Dong>
+                      <Dong hep icon={<FaIdCard />} nhan="CCCD:">{hs.cccd && <span className="whitespace-nowrap">{hs.cccd}</span>}</Dong>
+                      <Dong hep icon={<FaPhone />} nhan="SĐT:">{hs.dien_thoai && <span className="whitespace-nowrap">{hs.dien_thoai}</span>}</Dong>
+                      <Dong hep icon={<FaHouse />} nhan="Địa chỉ:">{hs.dia_chi}</Dong>
                     </div>
                   </div>
                 </div>
@@ -186,8 +187,8 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
                       {gv ? <AnhGv gv={gv} size={96} /> : <span className="flex h-[96px] w-[96px] shrink-0 items-center justify-center rounded-lg border bg-slate-50 text-3xl text-slate-300"><FaUser /></span>}
                       <div className="min-w-0 flex-1">
                         <div className="text-[18px] font-bold" style={{ color: NAVY }}>{gv?.ho_ten || hs.dau_moi}</div>
-                        <Dong icon={<FaCalendarDays />} nhan="Ngày sinh:">{fmtDate(gv?.ngay_sinh)}</Dong>
-                        <Dong icon={<FaPhone />} nhan="SĐT:">{gv?.dien_thoai}</Dong>
+                        <Dong hep icon={<FaCalendarDays />} nhan="Ngày sinh:">{fmtDate(gv?.ngay_sinh)}</Dong>
+                        <Dong hep icon={<FaPhone />} nhan="SĐT:">{gv?.dien_thoai && <span className="whitespace-nowrap">{gv.dien_thoai}</span>}</Dong>
                         <div className="mt-1"><Tag>{LOAI_DM[hs.loai_dau_moi] || "LK (Liên kết)"}</Tag></div>
                       </div>
                     </div>
@@ -257,7 +258,8 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-3">
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-t bg-white px-4 py-3" style={{ borderColor: "#dbe7f8" }}>
           <button type="button" onClick={inHoSo} disabled={!hs || inLoading}
             className="flex h-11 items-center gap-2 rounded-xl border-2 bg-white px-6 text-[16px] font-semibold disabled:opacity-50" style={{ borderColor: BLUE, color: BLUE }}>
             {inLoading ? <Spin size="small" /> : <FaPrint />} In hồ sơ
@@ -280,7 +282,6 @@ export default function ChiTietHocVienModal({ id, open, onClose, onThu, onChange
             style={{ background: "linear-gradient(180deg, #2fc46c, #148a3f)" }}>
             <FaWallet /> Xác nhận thu học phí
           </button>}
-        </div>
       </div>
 
       {hs && (

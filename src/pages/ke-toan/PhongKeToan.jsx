@@ -284,6 +284,9 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
   const thuDuoc = hs.trang_thai_thu !== "da_thu" && hs.trang_thai !== "bo_hoc" && !!hs.con_lai;
   const lamMoi = () => { qc.invalidateQueries({ queryKey: ["kt-hoc-vien", id] }); qc.invalidateQueries({ queryKey: ["kt-hoan-tac", id] }); onChanged?.(); };
   const tongHp = hs.phai_thu === null ? null : hs.phai_thu + (Number(hs.chiet_khau) || 0);
+  // Ô tô: "khoá học" mặc định của hồ sơ có thể là chữ mô tô -> hiện theo hạng / loại hình
+  const laOto = ["B", "B1", "B2", "C", "C1"].includes(String(hs.hang || "").toUpperCase());
+  const khoaHien = laOto && (!hs.khoa_hoc || /mô tô|mo to/i.test(hs.khoa_hoc)) ? `Đào tạo lái xe ô tô hạng ${hs.hang}` : hs.khoa_hoc;
   const guiBienLai = async () => {
     const p = phieu[0];
     if (!p) return message.info("Học viên chưa có phiếu thu");
@@ -302,11 +305,12 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
   };
 
   return (
-    <Spin spinning={isFetching} size="small"
-      wrapperClassName="flex min-h-0 flex-1 flex-col [&>.ant-spin-container]:flex [&>.ant-spin-container]:min-h-0 [&>.ant-spin-container]:flex-1 [&>.ant-spin-container]:flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Phần thông tin cuộn riêng; hàng nút cố định ở đáy */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5">
+      {isFetching && <span className="absolute left-1.5 top-1.5 z-10"><Spin size="small" /></span>}
       {/* Thẻ học viên */}
-      <div className="relative shrink-0 rounded-2xl border p-3" style={{ borderColor: C.border, background: `linear-gradient(180deg, #fff, ${C.bg2})` }}>
-        <span className="absolute right-3 top-3 rounded-lg border px-2 py-0.5 text-[12.5px] font-bold" style={{ background: tt.bg, color: tt.color, borderColor: `${tt.color}55` }}>{tt.label}</span>
+      <div className="relative rounded-2xl border p-3" style={{ borderColor: C.border, background: `linear-gradient(180deg, #fff, ${C.bg2})` }}>
         <div className="flex gap-3">
           {hs.anh_chan_dung ? (
             <img src={hs.anh_chan_dung} alt={hs.ho_ten} className="h-[124px] w-[96px] shrink-0 rounded-xl object-cover object-top" style={{ boxShadow: SHADOW }} />
@@ -315,7 +319,8 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
               <FaUser /><span className="text-[11px]" style={{ color: C.sub }}>Chưa có ảnh</span>
             </span>
           )}
-          <div className="min-w-0 flex-1 pr-20">
+          <div className="min-w-0 flex-1">
+            <span className="mb-1 inline-block rounded-lg border px-2 py-0.5 text-[12px] font-bold" style={{ background: tt.bg, color: tt.color, borderColor: `${tt.color}55` }}>{tt.label}</span>
             <button type="button" onClick={() => onChiTiet?.(hs.id)} className="mb-0.5 block max-w-full truncate text-left text-[18px] font-bold leading-snug hover:underline" style={{ color: C.title }}>{hs.ho_ten}</button>
             <DongHv label="Mã HV">{hs.ma_ho_so}</DongHv>
             <DongHv label="CCCD">{hs.cccd && (
@@ -330,25 +335,25 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
             )}</DongHv>
           </div>
         </div>
-        <div className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-3 border-t pt-1.5" style={{ borderColor: C.border }}>
-          <DongHv label="Khóa">{hs.khoa_hoc}</DongHv>
+        <div className="mt-1.5 border-t pt-1.5" style={{ borderColor: C.border }}>
+          <DongHv label="Khóa">{khoaHien}</DongHv>
           <DongHv label="Hạng">{hs.hang ? `${hs.hang}${hs.loai_hinh && hs.loai_hinh.includes(" - ") ? ` (${hs.loai_hinh.split(" - ").slice(1).join(" - ")})` : ""}` : null}</DongHv>
         </div>
         <DongHv label="Giáo viên">{hs.dau_moi && hs.dau_moi !== "TT" ? `${hs.dau_moi}${hs.ctv ? ` · CTV: ${hs.ctv}` : ""}` : "TT (trung tâm)"}</DongHv>
       </div>
 
       {/* Tab */}
-      <div className="mt-2.5 grid shrink-0 grid-cols-4 gap-1 rounded-xl p-1" style={{ background: C.bg }}>
+      <div className="mt-2.5 grid grid-cols-[auto_1fr_1fr_1fr] gap-1 rounded-xl p-1" style={{ background: C.bg }}>
         {TAB_HV.map((t) => (
           <button key={t.key} type="button" onClick={() => setTabHv(t.key)}
-            className="h-8 truncate rounded-lg px-1 text-[12.5px] font-bold transition"
+            className="h-8 whitespace-nowrap rounded-lg px-2 text-[12.5px] font-bold transition"
             style={tabHv === t.key ? { background: `linear-gradient(180deg, ${C.primary}, ${C.sidebar})`, color: "#fff" } : { color: C.title }}>
             {t.label}
           </button>
         ))}
       </div>
 
-      <div className="no-scrollbar mt-2.5 min-h-0 flex-1 overflow-y-auto">
+      <div className="mt-2.5 pb-3">
         {tabHv === "hoc_phi" && (
           <div className="overflow-hidden rounded-2xl border" style={{ borderColor: C.border }}>
             <KhoaRow icon={<FaCircleDollarToSlot />} label="Tổng học phí" hl first>
@@ -453,8 +458,10 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
         )}
       </div>
 
-      {/* Nút thao tác */}
-      <div className="mt-2.5 shrink-0">
+      </div>
+
+      {/* Nút thao tác — cố định ở đáy, không cuộn */}
+      <div className="shrink-0 border-t bg-white px-3.5 pb-3 pt-2.5" style={{ borderColor: C.border }}>
         <div className="grid grid-cols-[1.3fr_1fr_1fr] gap-2">
           <button type="button" onClick={tp.thuNhanh} disabled={!thuDuoc || tp.saving}
             className="flex h-11 items-center justify-center gap-2 rounded-xl text-[15px] font-bold text-white transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-50"
@@ -472,7 +479,7 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
             <FaPaperPlane style={{ color: C.primary }} /> Gửi biên lai
           </button>
         </div>
-        <div className="mt-2 grid grid-cols-4 gap-1.5">
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
           <NutNho icon={<FaLayerGroup />} label="Chia đợt thu" disabled={!thuDuoc} onClick={() => setChiaDot(Math.round((hs.con_lai || 0) / 2 / 1000) * 1000 || null)} />
           <NutNho icon={<FaPenToSquare />} label="Điều chỉnh phí" onClick={() => onChiTiet?.(hs.id)} />
           <NutNho icon={<FaTags />} label="Miễn/giảm" disabled={hs.trang_thai === "bo_hoc"} onClick={() => setMoCk(true)} />
@@ -499,7 +506,7 @@ function ThongTinHocVien({ id, onChanged, tp, onChiTiet }) {
           formatter={(v) => (v ? `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : "")} parser={(v) => Number(String(v).replace(/[^\d]/g, "")) || 0} addonAfter="đ" />
         <div className="mt-1 text-[12.5px]" style={{ color: C.sub }}>Phần còn lại chuyển công nợ, thu ở lần sau.</div>
       </Modal>
-    </Spin>
+    </div>
   );
 }
 
@@ -1102,7 +1109,7 @@ export default function PhongKeToan({ oto = false }) {
               {thuGon ? <FaChevronDown /> : <FaChevronUp />}
             </button>
             {!thuGon && (
-              <div className="flex min-h-0 flex-1 flex-col p-3.5">
+              <div className="flex min-h-0 flex-1 flex-col">
                 <ThongTinHocVien id={selectedId} onChanged={refresh} tp={tp} onChiTiet={setChiTietId} />
               </div>
             )}

@@ -182,6 +182,9 @@ export const tdDieuChinhHv = (id, body) => unwrap(api.post(`/tien-do/lop/${id}/h
 /** Đào tạo gửi kế toán sau khi nhập DS hàng loạt (đợt mã DT...) */
 export const xlGuiKeToan = (body) => unwrap(api.post("/xep-lop/gui-ke-toan", body));
 export const tdXacThuc = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/xac-thuc`, { huy }));
+export const tdDuyetDs = (id, huy = false) => unwrap(api.post(`/tien-do/lop/${id}/duyet-ds`, { huy }));
+export const tdLopLyThuyet = (id, body) => unwrap(api.put(`/tien-do/lop/${id}/lop-ly-thuyet`, body));
+export const tdGvcn = (id, gvcn) => unwrap(api.put(`/tien-do/lop/${id}/gvcn`, { gvcn }));
 
 // Bộ biểu mẫu in theo thư mục (mỗi luồng Mô-tô / Ô-tô 1 thư mục) — tải lên / bỏ: chỉ admin
 /** params: { luong: "moto" | "oto" } hoặc { ho_so: id } */
