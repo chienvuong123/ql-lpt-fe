@@ -106,7 +106,8 @@ export async function chonCotExcel(data, storageKey) {
 const HANG_OTO = ["B", "B1", "B2", "C", "C1"];
 /** Cột của file Excel danh sách lớp (máy chủ dựng; "Ảnh" / "Tên file ảnh" theo ô tích riêng) */
 export const COT_EXCEL_LOP = (hang) => [
-  "STT", "Mã hồ sơ", "Họ và tên", "Ngày sinh", "Giới tính", "CCCD", "SĐT", "Địa chỉ", "Hạng",
+  "STT", "Mã hồ sơ", "Họ và tên", "Ngày sinh", "Giới tính", "CCCD", "SĐT", "Địa chỉ", "Loại hình", "Khoá học", "Hạng",
+  "Hạng GPLX", "Số GPLX", "Ngày cấp GPLX", "Khám SK",
   ...(HANG_OTO.includes(String(hang || "").toUpperCase()) ? ["Giáo viên phụ trách", "Xe tập lái", "Xe BSTĐ"] : []),
-  "Đầu mối", "Phải thu", "Đã thu", "Còn lại", "Học phí", "Đào tạo", "Ngày vào lớp",
+  "Đầu mối", "Cơ sở", "Thời gian khai", "Ngày nộp hồ sơ", "Ngày đóng đủ HP", "Kế toán duyệt", "Người tiếp nhận", "Phải thu", "Đã thu", "Còn lại", "Học phí", "Đào tạo", "Ngày vào lớp",
 ];

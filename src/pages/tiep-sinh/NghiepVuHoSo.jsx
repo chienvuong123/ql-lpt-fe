@@ -356,7 +356,8 @@ export function NghiepVuButtons({ hs, className = "" }) {
     hang: boHoc ? "Học viên đã bỏ học"
       : hs.lop_id || hs.khai_giang_at ? "Học viên đã được xếp vào khoá học bên Đào tạo — không chuyển hạng được"
       : null,
-    kham: hs.kt_thu_at ? "Kế toán đã thu — không đổi khám sức khoẻ được" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
+    // Kế toán đã thu vẫn chuyển được — chỉ khoá khi đã vào khoá học
+    kham: hs.lop_id || hs.khai_giang_at ? "Học viên đã vào khoá học — không chuyển phí khám được" : hs.khoa_da_vao ? `Đã vào khoá ${hs.khoa_da_vao}` : hs.kham_suc_khoe !== KHAM_SK_TRUNG_TAM ? "Học viên không đóng phí khám tại trung tâm" : null,
     bo_hoc: boHoc ? "Học viên đã bỏ học" : null,
     chiet_khau: boHoc ? "Học viên đã bỏ học" : hs.khai_giang_at ? "Học viên đã vào khoá học (đã khai giảng)" : null,
   };

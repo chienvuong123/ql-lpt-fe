@@ -232,6 +232,7 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
   const [loc, setLoc] = useState("cho_duyet");
   const [view, setView] = useState("hv"); // hv | phieu
   const [checked, setChecked] = useState([]);
+  const [chonPhieu, setChonPhieu] = useState([]); // số phiếu đang tick ở tab "Phiếu thu đã thu"
   const [selectedId, setSelectedId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [xemDot, setXemDot] = useState(false);
@@ -308,6 +309,11 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
       .map(({ _p, ...g }) => ({ ...g, khoan: khoanPhieu(_p).map((k) => KHOAN.find((x) => x.key === k).label) }))
       .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
   }, [all]);
+  // Đổi đợt / dữ liệu mới -> bỏ các phiếu đã tick không còn
+  useEffect(() => {
+    setChonPhieu((cu) => cu.filter((so) => dsPhieu.some((p) => p.so_phieu === so)));
+  }, [dsPhieu]);
+  const phieuDaChon = dsPhieu.filter((p) => chonPhieu.includes(p.so_phieu));
   // Học viên bỏ học kế toán đã duyệt (lưu lại như phiếu thu)
   const dsBoHoc = useMemo(
     () => all.filter((r) => r.kt_bo_hoc_at).sort((a, b) => String(b.kt_bo_hoc_at).localeCompare(String(a.kt_bo_hoc_at))),
@@ -320,9 +326,13 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
     if (ctDotId) setView(ctCho ? "hv" : !dsPhieu.length && dsBoHoc.length ? "bo_hoc" : "phieu");
   }, [ctDotId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Mặc định tick các học viên chờ duyệt
+  // Mặc định tick các học viên chờ duyệt — chỉ khi đổi đợt; dữ liệu tự tải lại thì GIỮ lựa chọn đang tick
+  // (trước đây mỗi lần tải lại bị reset nên không tick được học viên đã duyệt để in / xuất lại)
   useEffect(() => {
     setChecked(all.filter((r) => !r.xong).map((r) => r.id));
+  }, [ctDotId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setChecked((cu) => cu.filter((id) => all.some((r) => r.id === id)));
     setSelectedId((id) => (all.some((r) => r.id === id) ? id : all[0]?.id ?? null));
   }, [all]);
 
@@ -435,6 +445,12 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
 
   // In lại phiếu của học viên đã duyệt (đang tick; không tick ai thì cả đợt)
   const inLai = () => {
+    // Tab "Phiếu thu đã thu": in các phiếu đang tick (không tick thì cả đợt)
+    if (view === "phieu") {
+      const list = phieuDaChon.length ? phieuDaChon : dsPhieu;
+      if (!list.length) return message.info("Chưa có phiếu thu đã duyệt để in");
+      return inHtml(phieuThuDotNhieuHtml(list.map((phieu) => ({ phieu, dot: dotCua(phieu.ho_so[0]) }))));
+    }
     const ds = (chonDaDuyet.length ? chonDaDuyet : all.filter((r) => r.kt_duyet_at)).filter((r) => r.phieu_thu?.length);
     if (!ds.length) return message.info("Chưa có phiếu thu đã duyệt để in");
     // Gom theo số phiếu: mỗi lần duyệt = 1 phiếu chung cho nhiều hồ sơ
@@ -456,7 +472,11 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
 
   const xuatExcel = async () => {
     if (!all.length) return;
-    const tatCa = (chon.length ? chon : all).map((r, i) => ({
+    // Tab "Phiếu thu đã thu" có tick phiếu -> xuất học viên thuộc các phiếu đó
+    const nguonXuat = view === "phieu" && phieuDaChon.length
+      ? all.filter((r) => (r.phieu_thu || []).some((p) => chonPhieu.includes(p.so_phieu)))
+      : chon.length ? chon : all;
+    const tatCa = nguonXuat.map((r, i) => ({
       STT: i + 1,
       ...(dotId === TAT_CA ? { "Đợt gửi": dotCua(r)?.ma_dot || "" } : {}),
       "Mã hồ sơ": r.ma_ho_so,
@@ -670,7 +690,13 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
                   </div>
                 ) : view === "phieu" ? (
                   <div className="p-3">
+                    <div className="mb-2 flex flex-wrap items-center gap-2 text-[14px]" style={{ color: C.title }}>
+                      <span>Đã chọn <b>{phieuDaChon.length}</b> / {dsPhieu.length} phiếu{phieuDaChon.length > 0 && <> — <b style={{ color: C.success }}>{fmtTien(phieuDaChon.reduce((t, p) => t + p.so_tien, 0))}</b></>}</span>
+                      <span className="text-slate-500">· Tick phiếu rồi bấm “In phiếu thu” / “Xuất Excel” bên dưới để in / xuất lại (không tick = cả đợt)</span>
+                      {phieuDaChon.length > 0 && <button type="button" className="ml-auto text-blue-600 hover:underline" onClick={() => setChonPhieu([])}>Bỏ chọn</button>}
+                    </div>
                     <Table rowKey="so_phieu" size="small" dataSource={dsPhieu} loading={isFetching} scroll={{ x: 760 }}
+                      rowSelection={{ selectedRowKeys: chonPhieu, onChange: (keys) => setChonPhieu(keys), columnWidth: 44, preserveSelectedRowKeys: true }}
                       pagination={dsPhieu.length > 10 ? { pageSize: 10, size: "small", showSizeChanger: false } : false}
                       locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Đợt này chưa có phiếu thu" /> }}
                       columns={[
@@ -776,9 +802,13 @@ export default function DuyetDotModal({ open, onClose, onChanged, nguon = "tiep_
               <NutVien icon={<FaDownload />} disabled={!all.length} onClick={xuatExcel}>Xuất Excel</NutVien>
               <NutVien icon={<FaRegFileLines />} disabled={!ct || dotId === TAT_CA} onClick={() => setXemDot(true)}>Xem chi tiết đợt gửi</NutVien>
               <div className="ml-auto flex flex-wrap gap-3">
-                <Tooltip title={chonDaDuyet.length ? `In lại phiếu của ${chonDaDuyet.length} học viên đã duyệt đang chọn` : "In lại phiếu thu của mọi học viên đã duyệt trong đợt"}>
+                <Tooltip title={view === "phieu"
+                  ? phieuDaChon.length ? `In lại ${phieuDaChon.length} phiếu đang chọn` : "In lại mọi phiếu thu của đợt"
+                  : chonDaDuyet.length ? `In lại phiếu của ${chonDaDuyet.length} học viên đã duyệt đang chọn` : "In lại phiếu thu của mọi học viên đã duyệt trong đợt"}>
                   <span>
-                    <NutVien icon={<FaPrint />} disabled={!ct?.da_duyet} onClick={inLai}>In phiếu thu (đã duyệt)</NutVien>
+                    <NutVien icon={<FaPrint />} disabled={!ct?.da_duyet && !dsPhieu.length} onClick={inLai}>
+                      In phiếu thu (đã duyệt){view === "phieu" && phieuDaChon.length ? ` (${phieuDaChon.length})` : ""}
+                    </NutVien>
                   </span>
                 </Tooltip>
                 {all.some((r) => r.bao_bo_hoc) && (

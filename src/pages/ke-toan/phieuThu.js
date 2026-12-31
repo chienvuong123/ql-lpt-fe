@@ -113,11 +113,11 @@ function phieuHtml(d) {
 }
 
 /** Bảng kê mã hồ sơ kèm phiếu thu (khi nộp nhiều hồ sơ) */
-function bangKeHtml(soPhieu, maDot, list) {
+function bangKeHtml(soPhieu, maDot, list, sub) {
   const tong = list.reduce((s, r) => s + (r.so_tien_thu || 0), 0);
   return `<section class="trang">
   <h2>BẢNG KÊ HỒ SƠ KÈM PHIẾU THU ${esc(soPhieu)}</h2>
-  <div class="sub">Phòng tiếp sinh nộp hạng Moto${maDot ? ` — đợt ${esc(maDot)}` : ""}</div>
+  <div class="sub">${sub ? esc(sub) : `Phòng tiếp sinh nộp hạng Moto${maDot ? ` — đợt ${esc(maDot)}` : ""}`}</div>
   <table class="bk">
     <thead><tr><th>STT</th><th>Mã hồ sơ</th><th>Họ và tên</th><th>Hạng</th><th>Khoá học</th><th>Số tiền</th></tr></thead>
     <tbody>${list
@@ -164,16 +164,47 @@ export function phieuThuDotHtml(phieu, dot) {
 export const phieuThuDotNhieuHtml = (list) =>
   trang(list.map(({ phieu, dot }) => phieuThuDotHtml(phieu, dot).match(/<body>([\s\S]*)<\/body>/)[1]));
 
+/**
+ * Phiếu thu gộp nhiều học viên (1 số phiếu). kq: kết quả API thu-gộp { so_phieu, tong, phieu: [...] }
+ * hv: học viên đã thu [{ id, ma_ho_so, ho_ten, hang, loai_hinh, dia_chi }]; info: { nguoi_nop, noi_dung, hinh_thuc }
+ */
+export function phieuThuGopHtml(kq, hv, info = {}) {
+  const theoMa = new Map();
+  for (const p of kq.phieu || []) theoMa.set(p.ma_ho_so, (theoMa.get(p.ma_ho_so) || 0) + (p.so_tien || 0));
+  const ds = hv.filter((h) => theoMa.has(h.ma_ho_so)).map((h) => ({ ...h, so_tien_thu: theoMa.get(h.ma_ho_so) }));
+  const ma = ds.map((r) => r.ma_ho_so);
+  const itMa = ma.length <= TOI_DA_MA_TRONG_LY_DO;
+  const p0 = kq.phieu?.[0] || {};
+  const nguoiNop = info.nguoi_nop || (ds.length === 1 ? ds[0].ho_ten : "");
+  const sections = [
+    phieuHtml({
+      so_phieu: kq.so_phieu,
+      created_at: p0.created_at,
+      nguoi_nop: nguoiNop,
+      ten_nguoi_nop: nguoiNop,
+      dia_chi: ds.length === 1 ? ds[0].dia_chi : "",
+      ly_do: `${info.noi_dung || "Nộp học phí"} cho ${ds.length} học viên theo mã hồ sơ ${itMa ? ma.join(", ") : "(bảng kê đính kèm)"}`
+        + (info.hinh_thuc ? ` — ${info.hinh_thuc}` : ""),
+      so_tien: kq.tong,
+      kem_theo: itMa ? "" : "01",
+      nguoi_lap: p0.nguoi_thu,
+    }),
+  ];
+  if (!itMa) sections.push(bangKeHtml(kq.so_phieu, null, ds, `Thu gộp ${ds.length} học viên${nguoiNop ? ` — người nộp: ${nguoiNop}` : ""}`));
+  return trang(sections);
+}
+
 /** Phiếu thu lẻ cho 1 học viên (thu phí ở màn kế toán) */
 export function phieuThuHtml(hs, p) {
   return trang([
     phieuHtml({
       so_phieu: p.so_phieu,
       created_at: p.created_at,
-      nguoi_nop: hs.ho_ten,
-      ten_nguoi_nop: hs.ho_ten,
+      // người nộp: giáo viên đầu mối / GV nộp hộ đã chọn khi thu (phiếu cũ: học viên)
+      nguoi_nop: p.nguoi_nop || hs.ho_ten,
+      ten_nguoi_nop: p.nguoi_nop || hs.ho_ten,
       dia_chi: hs.dia_chi,
-      ly_do: `Nộp học phí hạng Moto (${tenKhoa(hs)}) theo mã hồ sơ ${hs.ma_ho_so}${p.ghi_chu ? ` — ${p.ghi_chu}` : ""}`,
+      ly_do: `Nộp học phí ${hs.loai_hinh || `hạng ${hs.hang || ""}`} (${tenKhoa(hs)}) cho học viên ${hs.ho_ten} theo mã hồ sơ ${hs.ma_ho_so}${p.ghi_chu ? ` — ${p.ghi_chu}` : ""}`,
       so_tien: p.so_tien,
       nguoi_lap: p.nguoi_thu,
     }),

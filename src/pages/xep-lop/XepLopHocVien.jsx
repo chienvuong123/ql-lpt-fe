@@ -160,14 +160,17 @@ export default function XepLopHocVien({ oto = false }) {
     return m;
   }, [nhomChon]);
 
-  // Đổi lớp -> lọc sẵn theo hạng của lớp, bỏ các dòng đang tick
+  // Đổi lớp -> bỏ các dòng đang tick. Mô tô: lọc sẵn theo hạng của lớp.
+  // Ô tô: KHÔNG lọc sẵn (trước đây lọc theo hạng lớp đang chọn nên học viên hạng B1 / B... bị ẩn khi đang chọn lớp B2 / C1);
+  // dòng khác hạng lớp được đánh dấu và không tick được.
   useEffect(() => {
-    setLoc((l) => ({ ...l, hang: lop?.hang || undefined }));
+    setLoc((l) => ({ ...l, hang: oto ? undefined : lop?.hang || undefined }));
     setPage((p) => ({ ...p, page: 1 }));
     setChecked([]);
     setNhomChon({});
     setGvChon(null);
-  }, [lop?.id, lop?.hang]);
+  }, [lop?.id, lop?.hang, oto]);
+  const khacHangLop = (r) => !!lop?.hang && String(r.hang || "").toUpperCase() !== String(lop.hang).toUpperCase();
 
   const chonGv = (ten) => {
     setGvChon(ten || null);
@@ -389,7 +392,10 @@ export default function XepLopHocVien({ oto = false }) {
     { key: "dia_chi", title: "Địa chỉ", width: 200, ellipsis: { showTitle: true } },
     { key: "loai_hinh", title: "Loại hình", width: 150, ellipsis: { showTitle: true } },
     { key: "khoa_hoc", title: "Khoá học", width: 170, ellipsis: { showTitle: true } },
-    { key: "hang", title: "Hạng", width: 62, align: "center" },
+    { key: "hang", title: "Hạng", width: 62, align: "center",
+      render: (v, r) => (khacHangLop(r)
+        ? <Tooltip title={`Khác hạng lớp đang chọn (${lop.hang}) — chọn / tạo lớp hạng ${v || "—"} để xếp`}><span className="font-semibold text-orange-600">{v || "—"}</span></Tooltip>
+        : v) },
     ...COT_GPLX_KSK,
     { key: "dau_moi", title: "Đầu mối", width: 150, ellipsis: { showTitle: true } },
     { key: "co_so", title: "Cơ sở", width: 120, ellipsis: { showTitle: true } },
@@ -631,11 +637,12 @@ export default function XepLopHocVien({ oto = false }) {
                 loading={isLoading || (isFetching && isPlaceholderData)} scroll={{ x: tableWidth, y: Math.max(100, caoBang - 58) }}
                 rowSelection={oto ? {
                   selectedRowKeys: dsChon, columnWidth: 44, fixed: true,
-                  getCheckboxProps: (r) => ({ disabled: chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon) }),
+                  getCheckboxProps: (r) => ({ disabled: khacHangLop(r) || (chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon)) }),
                   onSelect: (r, chon) => chonHvOto([r.id], chon),
                   onSelectAll: (chon, _, doi) => chonHvOto(doi.map((r) => r.id), chon),
                 } : {
                   selectedRowKeys: checked, columnWidth: 44, fixed: true,
+                  getCheckboxProps: (r) => ({ disabled: khacHangLop(r) }),
                   onChange: (keys) => {
                     const trang = rows.map((r) => r.id);
                     setChecked((cu) => [...cu.filter((id) => !trang.includes(id)), ...keys]);
@@ -643,14 +650,16 @@ export default function XepLopHocVien({ oto = false }) {
                 }}
                 onRow={(r) => ({
                   onDoubleClick: () => setXemHv(r.id),
-                  onClick: () => (oto
+                  onClick: () => (khacHangLop(r)
+                    ? message.info(`${r.ho_ten} học hạng ${r.hang || "—"}, khác hạng lớp ${lop.hang} — chọn / tạo lớp hạng ${r.hang || "—"} để xếp`)
+                    : oto
                     ? (chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon)
                       ? message.info(`Học viên đã được chọn cho GV ${chuSoHuu.get(r.id)} — bấm tên GV ở bước 1 để sửa`)
                       : chonHvOto([r.id], !chuSoHuu.has(r.id)))
                     : setChecked((cu) => (cu.includes(r.id) ? cu.filter((x) => x !== r.id) : [...cu, r.id]))),
                   className: "cursor-pointer",
                 })}
-                rowClassName={(r) => (oto && chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon) ? "[&>td]:!bg-[#F5EEFF] opacity-70"
+                rowClassName={(r) => (khacHangLop(r) ? "[&>td]:!bg-orange-50/60 opacity-60" : oto && chuSoHuu.has(r.id) && khoaGv(chuSoHuu.get(r.id)) !== khoaGv(gvChon) ? "[&>td]:!bg-[#F5EEFF] opacity-70"
                   : dsChon.includes(r.id) ? "[&>td]:!bg-[#EAF3FF]" : "")}
                 locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có học viên đã đóng đủ học phí (hoặc đã xếp lớp hết)" /> }}
                 components={{

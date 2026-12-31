@@ -60,7 +60,7 @@ export default function GiaoVienModal({ open, gv, onClose, onSaved }) {
     try {
       const r = gv ? await suaGiaoVien(gv.id, body) : await themGiaoVien(body);
       message.success(gv ? "Đã cập nhật giáo viên" : `Đã thêm giáo viên ${v.ho_ten} (mã ${r?.data?.ma_gv || ""})`);
-      onSaved?.();
+      onSaved?.({ ho_ten: v.ho_ten, ngay_sinh: body.ngay_sinh, ...(gv ? { id: gv.id } : {}), ...(r?.data || {}) });
     } catch (e) {
       message.error(errMsg(e, "Lưu giáo viên thất bại"));
     } finally {

@@ -16,7 +16,7 @@ import {
 } from "@ant-design/icons";
 import {
   FaUser, FaRegCalendarAlt, FaRegIdCard, FaPhoneAlt, FaHome, FaGraduationCap, FaCar,
-  FaPrint, FaCamera, FaCheck, FaClipboardCheck, FaMoneyBillWave, FaHeartbeat, FaIdCard, FaSitemap, FaUsers, FaRegCommentDots,
+  FaPrint, FaCamera, FaCheck, FaClipboardCheck, FaMoneyBillWave, FaHeartbeat, FaIdCard, FaSitemap, FaUsers, FaRegCommentDots, FaRegClock,
 } from "react-icons/fa";
 import dayjs from "dayjs";
 import {
@@ -26,11 +26,12 @@ import {
 import {
   BLUE, BLUE_DARK, LOAI_HINH_OPTIONS, LuongTsContext, useLuongOto, loaiHinhTheoLuong, khoaHocTheoLuong, loaiLuong, KHAM_SK_OPTIONS, KHAM_SK_TU_KHAM, tinhPhaiThu, fmtTien, hangTuLoaiHinh, NGUON_META, TRANG_THAI_HIEN_THI, trangThaiHienThi, chiTietTrangThai, WEEKDAYS, useNow, StatusTag, CccdScanModal,
   HoSoDetailModal, TraBoSungModal, fmtDate, fmtDateTime, toPortraitDataUrl, fileToPortraitDataUrl, taiAnhHoSo,
-  DAU_MOI_MAC_DINH, boDau, goiYDauMoi, kiemTraSo,
+  DAU_MOI_MAC_DINH, goiYDauMoi, kiemTraSo, KHAM_SK_TRUNG_TAM,
 } from "./tiepSinhShared";
 import { CauHinhModal, DongBoModal, QrKhaiModal } from "./tiepSinhModals";
 import OcrCccdModal from "./OcrCccdModal";
 import { NghiepVuButtons, coNghiepVu } from "./NghiepVuHoSo";
+import { DauMoiGiaoVienInput } from "./DauMoiGiaoVien";
 import { ChietKhauNote } from "./ChietKhau";
 import { CaiDatChupAnhModal, camConstraints, docCaiDatCamera, luuAnhVaoThuMuc, useThuMuc } from "./CaiDatChupAnh";
 import CaiDatBieuMauModal from "./CaiDatBieuMauModal";
@@ -55,40 +56,6 @@ function suggestStep(hs) {
 function useDauMoi() {
   const { data } = useQuery({ queryKey: ["tiep-sinh-dau-moi"], queryFn: getDauMoiTiepSinh, staleTime: 60000 });
   return data?.data || [];
-}
-
-/**
- * Ô "Đầu mối tuyển sinh": gõ để chọn tên chuẩn đã ghi nhớ. Để trống = TT.
- * HV tự ghi tên ngắn ("Hiếu") -> hiện gợi ý tên chuẩn để NV bấm chọn.
- */
-function DauMoiInput({ value, onChange, disabled, anGoiY = false }) {
-  const list = useDauMoi();
-  // Chỉ lọc theo chữ người dùng đang gõ; mở ô (giá trị cũ) -> hiện đủ danh sách để đổi sang người khác
-  const [tim, setTim] = useState(null);
-  const q = boDau(tim ?? "");
-  const options = list
-    .filter((d) => !q || boDau(d.ten).includes(q))
-    .slice(0, q ? 30 : 200)
-    .map((d) => ({ value: d.ten, label: d.ten }));
-  const goiY = goiYDauMoi(value, list);
-  return (
-    <div>
-      <AutoComplete value={value} onChange={onChange} options={options} allowClear={!disabled} disabled={disabled} className="w-full"
-        onSearch={setTim} onSelect={() => setTim(null)} onFocus={() => setTim(null)} onBlur={() => setTim(null)}
-        listHeight={320} placeholder={`Để trống = ${DAU_MOI_MAC_DINH} (trung tâm)`} />
-      {!disabled && !anGoiY && goiY.length > 0 && (
-        <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-orange-600">
-          HV ghi “{value}” — chọn tên chuẩn:
-          {goiY.map((t) => (
-            <button key={t} type="button" onClick={() => onChange(t)}
-              className="rounded-full border border-blue-300 bg-blue-50 px-2 py-0.5 font-medium text-blue-700 hover:bg-blue-100">
-              {t}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
 }
 
 const LOAI_DM = [
@@ -131,7 +98,7 @@ function LoaiDauMoiInput({ value, onChange, disabled }) {
  * giáo viên liên kết / CBNV, ghi chú. Các ô là Form.Item thật của form chính (gõ tiếng Việt không bị lỗi).
  * Giá trị trong ( ) là thông tin HV đã khai / mặc định — NV xác nhận hoặc sửa.
  */
-function TuyenSinhCard({ hs, khoa }) {
+function TuyenSinhCard({ hs, khoa, form }) {
   const khaiDm = hs?.dau_moi_khai;
   const nhan = "mb-1 font-bold text-slate-800";
   return (
@@ -143,7 +110,8 @@ function TuyenSinhCard({ hs, khoa }) {
       <div className="flex flex-1 flex-col gap-2 px-3 py-2 [&_.ant-form-item]:!mb-0">
         {/* khoá học không hiện: giữ giá trị (mặc định theo luồng) để lưu cùng hồ sơ */}
         <Form.Item name="khoa_hoc" hidden><Input /></Form.Item>
-        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 xl:grid-cols-[auto_minmax(0,1fr)]">
+        <Form.Item name="dau_moi_gv_id" hidden><Input /></Form.Item>
+        <div className="grid grid-cols-1 items-start gap-x-3 gap-y-2 xl:grid-cols-[auto_minmax(0,1.6fr)_minmax(0,1fr)]">
           <div>
             <div className={`${nhan} flex h-6 items-center`}>Loại hình</div>
             <Form.Item name="loai_dau_moi">
@@ -157,7 +125,16 @@ function TuyenSinhCard({ hs, khoa }) {
               {khaiDm && <span className="font-normal italic text-slate-500">HV khai: ({khaiDm})</span>}
             </div>
             <Form.Item name="dau_moi">
-              <DauMoiInput disabled={khoa} anGoiY />
+              <DauMoiGiaoVienInput disabled={khoa} form={form} />
+            </Form.Item>
+          </div>
+          {/* CTV của thầy nộp hồ sơ hộ — để trống, tiếp sinh tự nhập nếu có */}
+          <div className="min-w-0">
+            <div className={`${nhan} flex h-6 items-center gap-1.5 whitespace-nowrap`} style={{ color: BLUE_DARK }}>
+              <FaUsers style={{ color: BLUE }} /> CTV <span className="font-normal italic text-slate-500">(nếu có)</span>
+            </div>
+            <Form.Item name="ctv">
+              <Input placeholder="Nhập tên CTV" maxLength={255} allowClear />
             </Form.Item>
           </div>
         </div>
@@ -446,14 +423,51 @@ function StudentCard({ hs, children }) {
 }
 
 // Khám sức khoẻ: chọn "Tự khám - tự nộp" thì nhập thêm ngày khám
-function KhamSucKhoeFields({ form, khoa, gon = false, className = "" }) {
+/** Khám theo lịch trung tâm: tích "Đã nhận phiếu" -> lưu ngay thời điểm nhận */
+function NhanPhieuKham({ hs, onHs }) {
+  const [luu, setLuu] = useState(false);
+  const da = !!hs?.kham_nhan_phieu_at;
+  const doi = async (v) => {
+    if (!hs?.id) return message.info("Lưu hồ sơ trước rồi tích đã nhận phiếu");
+    setLuu(true);
+    try {
+      const row = await capNhatHoSo(hs.id, { da_nhan_phieu_kham: v });
+      onHs?.(row?.data || row);
+      message.success(v ? "Đã ghi nhận học viên nhận phiếu khám" : "Đã bỏ đánh dấu nhận phiếu");
+    } catch (e) {
+      message.error(errMsg(e, "Không lưu được"));
+    } finally {
+      setLuu(false);
+    }
+  };
+  return (
+    <div className={`flex min-h-[40px] flex-col justify-center rounded-xl border px-3 py-1 ${da ? "border-green-200 bg-green-50" : "border-slate-200 bg-slate-50"}`}>
+      <Checkbox checked={da} disabled={luu || !hs?.id} onChange={(e) => doi(e.target.checked)}>
+        <span className={`font-bold ${da ? "text-green-700" : "text-slate-700"}`}>Đã nhận phiếu</span>
+      </Checkbox>
+      {da ? (
+        <span className="flex items-center gap-1 whitespace-nowrap text-[12.5px] text-slate-500">
+          <FaRegClock /> Nhận lúc: <b className="text-slate-800">{dayjs(hs.kham_nhan_phieu_at).format("HH:mm - DD/MM/YYYY")}</b>
+        </span>
+      ) : !hs?.id && <span className="text-[12px] text-slate-400">Lưu hồ sơ trước</span>}
+    </div>
+  );
+}
+
+function KhamSucKhoeFields({ form, khoa, gon = false, className = "", hs, onHs }) {
   const kham = Form.useWatch("kham_suc_khoe", form);
   const tuKham = kham === KHAM_SK_TU_KHAM;
+  const trungTam = kham === KHAM_SK_TRUNG_TAM;
   return (
-    <div className={`${tuKham && !gon ? "grid grid-cols-2 gap-x-3" : ""} ${className}`}>
+    <div className={`${tuKham && !gon ? "grid grid-cols-2 gap-x-3" : ""} ${trungTam ? "grid grid-cols-[minmax(0,1fr)_auto] items-end gap-x-3" : ""} ${className}`}>
       <Form.Item name="kham_suc_khoe" label="Khám sức khoẻ">
         <Select options={KHAM_SK_OPTIONS} placeholder="Chọn hình thức khám" allowClear disabled={khoa} />
       </Form.Item>
+      {trungTam && (
+        <Form.Item label=" " colon={false}>
+          <NhanPhieuKham hs={hs} onHs={onHs} />
+        </Form.Item>
+      )}
       {tuKham && (
         <Form.Item name="ngay_kham" label="Ngày khám">
           <DatePicker format="DD/MM/YYYY" className="w-full" placeholder="dd/mm/yyyy" disabled={khoa}
@@ -1410,7 +1424,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                       <Form.Item name="loai_hinh" label={oto === true ? "Hạng đăng ký" : "Hạng đăng ký (loại hình học)"} rules={[{ required: true, message: "Chọn loại hình học" }]} className={x4("xl:order-9 xl:col-span-6")}>
                         <Select options={loaiHinhOpts} placeholder="Chọn theo đăng ký của học viên" disabled={daThuKt} />
                       </Form.Item>
-                      <KhamSucKhoeFields form={form} khoa={daThuKt} gon={oto === true} className={x4("xl:order-10 xl:col-span-6")} />
+                      <KhamSucKhoeFields form={form} khoa={daThuKt} hs={hs} onHs={setHs} gon={oto === true} className={x4("xl:order-10 xl:col-span-6")} />
                       <div className={`grid grid-cols-1 gap-x-3 sm:col-span-2 sm:grid-cols-3 ${x4("xl:order-8 xl:col-span-12")}`}>
                         <Form.Item name="gplx_hang" label={oto === true ? <Tooltip title="Có GPLX ô tô thì được giảm trừ theo bảng giá">Đã có GPLX (hạng)</Tooltip> : "Đã có GPLX ô tô (hạng)"}
                           extra={oto === true ? undefined : "Có GPLX ô tô thì được giảm trừ theo bảng giá"}>
@@ -1427,7 +1441,7 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         // Ô tô: khoá học / đầu mối / ghi chú là ô của form này, hiển thị ở khung "Thông tin tuyển sinh" bên trái
                         tsEl && createPortal(
                           <>
-                            <TuyenSinhCard hs={hs} khoa={daThuKt} />
+                            <TuyenSinhCard hs={hs} khoa={daThuKt} form={form} />
                             <GiaTienOto form={form} hs={hs} />
                             {hs && <ChietKhauNote hs={hs} className="shrink-0" />}
                           </>,
@@ -1437,11 +1451,16 @@ export function TiepNhanView({ id: rawId, onOpen, onBack, inModal = false, prefi
                         <>
                           <Form.Item name="loai_dau_moi" hidden><Input /></Form.Item>
                         <>
+                          <Form.Item name="dau_moi_gv_id" hidden><Input /></Form.Item>
+                          <Form.Item name="dau_moi" className="!mb-1"
+                            label={<span>Đầu mối tuyển sinh{hs?.dau_moi_khai && <span className="ml-1.5 font-normal italic text-slate-500">HV khai: ({hs.dau_moi_khai})</span>}</span>}>
+                            <DauMoiGiaoVienInput disabled={daThuKt} form={form} />
+                          </Form.Item>
+                          <Form.Item name="ctv" label={<span>CTV <span className="font-normal italic text-slate-500">(nếu có)</span></span>}>
+                            <Input placeholder="Nhập tên CTV" maxLength={255} allowClear />
+                          </Form.Item>
                           <Form.Item name="khoa_hoc" label="Khóa học">
                             <Input />
-                          </Form.Item>
-                          <Form.Item name="dau_moi" label="Đầu mối tuyển sinh" className="!mb-1">
-                            <DauMoiInput disabled={daThuKt} />
                           </Form.Item>
                           <Form.Item name="ghi_chu" label="Ghi chú" className="sm:col-span-2">
                             <Input.TextArea rows={2} />

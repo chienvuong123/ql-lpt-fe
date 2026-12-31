@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Empty, Input, Modal, Radio, Segmented, Spin, Table, Tag, Tooltip, message } from "antd";
+import LichSuHocVienModal, { BangLichSuXuLy } from "./LichSuXuLy";
 import { FaArrowRight, FaCheck } from "react-icons/fa6";
 import { getKtChuyenHang, ktDuyetChuyenHang, errMsg } from "../../apis/apiTiepSinh";
 import { fmtDateTime, fmtTien } from "../tiep-sinh/tiepSinhShared";
@@ -79,6 +80,8 @@ function DuyetModal({ r, onClose, onDone }) {
 export default function ChuyenHangKtModal({ open, onClose, loai }) {
   const qc = useQueryClient();
   const [tt, setTt] = useState("cho_duyet");
+  const [man, setMan] = useState("duyet"); // duyet: duyệt chuyển hạng · lich_su: lịch sử chuyển/bỏ học
+  const [hvId, setHvId] = useState(null);
   const [duyet, setDuyet] = useState(null);
   const { data, isFetching } = useQuery({
     queryKey: ["kt-chuyen-hang", tt, loai], queryFn: () => getKtChuyenHang({ trang_thai: tt, loai }), enabled: open, staleTime: 0,
@@ -94,7 +97,7 @@ export default function ChuyenHangKtModal({ open, onClose, loai }) {
   };
   const columns = [
     { title: "Thời gian gửi", dataIndex: "created_at", width: 140, render: (v) => fmtDateTime(v) },
-    { title: "Học viên", width: 210, render: (_, r) => <div><b>{r.ho_ten}</b><div className="text-[12px] text-slate-500">{r.ma_ho_so} · {r.cccd}</div></div> },
+    { title: "Học viên", width: 210, render: (_, r) => <div><button type="button" title="Xem lịch sử xử lý" onClick={() => setHvId(r.ho_so_id)} className="text-left font-bold text-[#0b5ed7] hover:underline">{r.ho_ten}</button><div className="text-[12px] text-slate-500">{r.ma_ho_so} · {r.cccd}</div></div> },
     {
       title: "Chuyển hạng", width: 260,
       render: (_, r) => <span className="inline-flex flex-wrap items-center gap-1.5">{r.tu_loai_hinh} <FaArrowRight className="text-slate-400" /> <b className="text-violet-700">{r.den_loai_hinh}</b></span>,
@@ -130,7 +133,11 @@ export default function ChuyenHangKtModal({ open, onClose, loai }) {
   ];
   return (
     <Modal open={open} onCancel={onClose} footer={null} width="min(1400px, 96vw)" centered destroyOnHidden
-      title={<span>Chuyển hạng từ Tiếp sinh {kq.cho_duyet ? <Tag color="purple" className="!ml-2">{kq.cho_duyet} chờ duyệt</Tag> : null}</span>}>
+      afterOpenChange={(o) => !o && setMan("duyet")}
+      title={<span>Chuyển/Bỏ học {kq.cho_duyet ? <Tag color="purple" className="!ml-2">{kq.cho_duyet} chuyển hạng chờ duyệt</Tag> : null}</span>}>
+      <Segmented className="!mb-3" value={man} onChange={setMan}
+        options={[{ value: "duyet", label: `Duyệt chuyển hạng${kq.cho_duyet ? ` (${kq.cho_duyet})` : ""}` }, { value: "lich_su", label: "Lịch sử chuyển / bỏ học (ô tô + mô tô)" }]} />
+      {man === "lich_su" ? <BangLichSuXuLy loai={loai} /> : (<>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Segmented value={tt} onChange={setTt} options={[{ value: "cho_duyet", label: "Chờ duyệt" }, { value: "da_duyet", label: "Đã duyệt" }, { value: "tat_ca", label: "Tất cả" }]} />
         <span className="text-[13px] text-slate-500">
@@ -142,6 +149,8 @@ export default function ChuyenHangKtModal({ open, onClose, loai }) {
           rowClassName={(r) => (r.trang_thai === "cho_duyet" && r.chan ? "[&>td]:!bg-orange-50/60" : "")}
           locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={tt === "cho_duyet" ? "Không có yêu cầu chuyển hạng nào chờ duyệt" : "Chưa có dữ liệu"} /> }} />
       </Spin>
+      </>)}
+      <LichSuHocVienModal hoSoId={hvId} open={!!hvId} onClose={() => setHvId(null)} />
       {duyet && <DuyetModal r={duyet} onClose={() => setDuyet(null)} onDone={xong} />}
     </Modal>
   );
